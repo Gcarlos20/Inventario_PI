@@ -1,6 +1,9 @@
 package com.service;
 
+import com.Daos.MovimientoDAO;
+import com.Daos.ProductoDAO;
 import com.model.Producto;
+import com.model.MovimientoDia;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Objects;
@@ -8,17 +11,46 @@ import java.util.Objects;
 /** Consultas y cálculos comunes para el estado y el resumen del inventario. */
 public class InventarioService {
     private final ProductoService productoService;
+    private final ProductoDAO productoDao;
+    private final MovimientoDAO movimientoDao;
 
     public InventarioService() {
-        this(new ProductoService());
+        this(new ProductoService(), new ProductoDAO(), new MovimientoDAO());
     }
 
     InventarioService(ProductoService productoService) {
+        this(productoService, new ProductoDAO(), new MovimientoDAO());
+    }
+
+    InventarioService(ProductoService productoService, ProductoDAO productoDao,
+                      MovimientoDAO movimientoDao) {
         this.productoService = Objects.requireNonNull(productoService);
+        this.productoDao = Objects.requireNonNull(productoDao);
+        this.movimientoDao = Objects.requireNonNull(movimientoDao);
     }
 
     public List<Producto> listarProductos() throws SQLException {
         return productoService.listarTodos();
+    }
+
+    /** Devuelve los movimientos agrupados por cada uno de los últimos 7 días calendario. */
+    public List<MovimientoDia> obtenerMovimientosUltimos7Dias() throws SQLException {
+        return obtenerMovimientosUltimos7Dias(7);
+    }
+
+    /** Devuelve los movimientos agrupados por los últimos días calendario indicados. */
+    public List<MovimientoDia> obtenerMovimientosUltimos7Dias(int dias) throws SQLException {
+        return movimientoDao.listarUltimosDias(dias);
+    }
+
+    /** Nombre explícito del selector de rango usado por el panel principal. */
+    public List<MovimientoDia> obtenerMovimientosUltimosDias(int dias) throws SQLException {
+        return movimientoDao.listarUltimosDias(dias);
+    }
+
+    /** Devuelve los productos cuyo stock actual está en stock mínimo o agotado. */
+    public List<Producto> obtenerProductosStockCritico() throws SQLException {
+        return productoDao.listarStockCritico();
     }
 
     public String obtenerEstadoVisible(Producto producto) {

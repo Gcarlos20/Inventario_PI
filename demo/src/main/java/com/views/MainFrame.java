@@ -1,6 +1,7 @@
 package com.views;
 
 import com.model.Producto;
+import com.model.MovimientoDia;
 import com.model.Rol;
 import com.model.Usuario;
 import com.service.InventarioService;
@@ -11,8 +12,16 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.BasicStroke;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,9 +29,11 @@ import java.util.Map;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JFrame;
+import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingWorker;
 import javax.swing.SwingConstants;
 
@@ -306,6 +317,8 @@ public class MainFrame extends JFrame {
         contenido.removeAll();
         if (estadoInventario == null) {
             estadoInventario = new EstadoInventarioPanel();
+        } else {
+            estadoInventario.refrescarDatos();
         }
         contenido.add(estadoInventario, BorderLayout.CENTER);
         contenido.revalidate();
@@ -417,22 +430,18 @@ public class MainFrame extends JFrame {
         contenedorTarjetas.setOpaque(false);
         contenedorTarjetas.add(cargando, BorderLayout.NORTH);
         dashboard.add(contenedorTarjetas, BorderLayout.CENTER);
-        JPanel pie = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        pie.setOpaque(false);
-        JButton productos = new JButton("Abrir gestión de productos");
-        productos.setEnabled(tieneAcceso("Catálogo de inventario"));
-        productos.addActionListener(e -> abrirProductos());
-        pie.add(productos);
-        dashboard.add(pie, BorderLayout.SOUTH);
         contenido.add(dashboard, BorderLayout.CENTER);
         contenido.revalidate();
         contenido.repaint();
 
         // La conexión remota corre fuera del hilo gráfico para mantener ágil la navegación.
-        new SwingWorker<List<Producto>, Void>() {
+        new SwingWorker<DashboardDatos, Void>() {
             @Override
-            protected List<Producto> doInBackground() throws Exception {
-                return inventarioService.listarProductos();
+            protected DashboardDatos doInBackground() throws Exception {
+                return new DashboardDatos(
+                        inventarioService.listarProductos(),
+                        inventarioService.obtenerMovimientosUltimosDias(7),
+                        inventarioService.obtenerProductosStockCritico());
             }
 
             @Override
@@ -440,8 +449,13 @@ public class MainFrame extends JFrame {
                 // Descarta resultados de una pantalla que el usuario ya dejó atrás.
                 if (contenido.getComponentCount() == 0 || contenido.getComponent(0) != dashboard) return;
                 try {
+                    DashboardDatos datos = get();
                     contenedorTarjetas.removeAll();
-                    contenedorTarjetas.add(crearTarjetas(get()), BorderLayout.NORTH);
+                    JPanel resumenCompleto = new JPanel(new BorderLayout(12, 12));
+                    resumenCompleto.setOpaque(false);
+                    resumenCompleto.add(crearTarjetas(datos.productos), BorderLayout.NORTH);
+                    resumenCompleto.add(crearWidgets(datos.movimientos, datos.criticos), BorderLayout.CENTER);
+                    contenedorTarjetas.add(resumenCompleto, BorderLayout.CENTER);
                 } catch (Exception ex) {
                     JLabel error = new JLabel("No se pudo cargar el resumen. Revisa la conexión y vuelve a intentarlo.");
                     error.setForeground(MUTED);
@@ -466,6 +480,357 @@ public class MainFrame extends JFrame {
         tarjetas.add(tarjeta("Stock bajo", String.valueOf(resumen.getStockBajo()), "En o bajo el mínimo", new Color(245, 158, 66)));
         tarjetas.add(tarjeta("Disponibles", String.valueOf(resumen.getDisponibles()), "Stock sobre el mínimo", new Color(56, 189, 248)));
         return tarjetas;
+    }
+
+    private static final class DashboardDatos {
+        private final List<Producto> productos;
+        private final List<MovimientoDia> movimientos;
+        private final List<Producto> criticos;
+
+        private DashboardDatos(List<Producto> productos, List<MovimientoDia> movimientos,
+                               List<Producto> criticos) {
+            this.productos = productos;
+            this.movimientos = movimientos;
+            this.criticos = criticos;
+        }
+    }
+
+    private static final class GraficoMovimientos extends JPanel {
+        private final DateTimeFormatter formatoFecha = DateTimeFormatter.ofPattern("dd/MM");
+        private List<MovimientoDia> movimientos;
+
+        private GraficoMovimientos(List<MovimientoDia> movimientos) {
+            this.movimientos = movimientos;
+            setOpaque(false);
+            setMinimumSize(new Dimension(260, 220));
+            setPreferredSize(new Dimension(420, 260));
+            setToolTipText("");
+            addMouseMotionListener(new MouseAdapter() {
+                @Override
+                public void mouseMoved(MouseEvent evento) {
+                    setToolTipText(describirDia(evento.getX()));
+                }
+            });
+        }
+
+        private void setMovimientos(List<MovimientoDia> movimientos) {
+            this.movimientos = movimientos;
+            revalidate();
+            repaint();
+        }
+
+        private String describirDia(int posicionX) {
+            if (movimientos == null || movimientos.isEmpty()) return "Sin movimientos";
+            int izquierda = 46;
+            int derecha = 18;
+            int anchoDisponible = Math.max(1, getWidth() - izquierda - derecha);
+            double anchoGrupo = (double) anchoDisponible / movimientos.size();
+            int indice = (int) ((posicionX - izquierda) / anchoGrupo);
+            if (indice < 0 || indice >= movimientos.size()) return null;
+            MovimientoDia movimiento = movimientos.get(indice);
+            return movimiento.getFecha().format(formatoFecha)
+                    + ": " + movimiento.getEntradas() + " entradas, "
+                    + movimiento.getSalidas() + " salidas";
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            super.paintComponent(graphics);
+            Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+            int ancho = getWidth();
+            int alto = getHeight();
+            int izquierda = 46;
+            int derecha = 18;
+            int arriba = 12;
+            int abajo = 34;
+            int anchoGrafico = Math.max(1, ancho - izquierda - derecha);
+            int altoGrafico = Math.max(1, alto - arriba - abajo);
+
+            int maximo = 1;
+            if (movimientos != null) {
+                for (MovimientoDia movimiento : movimientos) {
+                    maximo = Math.max(maximo, movimiento.getEntradas());
+                    maximo = Math.max(maximo, movimiento.getSalidas());
+                }
+            }
+            int paso = Math.max(1, maximo / 4);
+            int escalonMaximo = paso * 4;
+            if (escalonMaximo < maximo) escalonMaximo = maximo;
+
+            g.setFont(g.getFont().deriveFont(Font.PLAIN, 10f));
+            g.setStroke(new BasicStroke(1f));
+            for (int linea = 0; linea <= 4; linea++) {
+                int y = arriba + altoGrafico - (altoGrafico * linea / 4);
+                g.setColor(new Color(51, 65, 85, 170));
+                g.drawLine(izquierda, y, izquierda + anchoGrafico, y);
+                g.setColor(MUTED);
+                int valor = escalonMaximo * linea / 4;
+                g.drawString(String.valueOf(valor), 8, y + 4);
+            }
+
+            if (movimientos == null || movimientos.isEmpty()) {
+                g.setColor(MUTED);
+                g.drawString("Sin movimientos registrados", izquierda + 12, arriba + altoGrafico / 2);
+                g.dispose();
+                return;
+            }
+
+            int cantidad = movimientos.size();
+            double anchoGrupo = (double) anchoGrafico / cantidad;
+            double anchoBarra = Math.max(3, Math.min(12, anchoGrupo * 0.28));
+            for (int i = 0; i < cantidad; i++) {
+                MovimientoDia movimiento = movimientos.get(i);
+                double centro = izquierda + anchoGrupo * i + anchoGrupo / 2;
+                int alturaEntrada = (int) ((double) movimiento.getEntradas() / escalonMaximo * altoGrafico);
+                int alturaSalida = (int) ((double) movimiento.getSalidas() / escalonMaximo * altoGrafico);
+
+                int xEntrada = (int) Math.round(centro - anchoBarra - 1);
+                int xSalida = (int) Math.round(centro + 1);
+                int yEntrada = arriba + altoGrafico - alturaEntrada;
+                int ySalida = arriba + altoGrafico - alturaSalida;
+                pintarBarra(g, xEntrada, yEntrada, (int) anchoBarra, alturaEntrada, new Color(56, 189, 248));
+                pintarBarra(g, xSalida, ySalida, (int) anchoBarra, alturaSalida, new Color(245, 158, 66));
+
+                int intervaloEtiqueta = cantidad > 20 ? 5 : cantidad > 10 ? 2 : 1;
+                if (i % intervaloEtiqueta == 0 || i == cantidad - 1) {
+                    String etiqueta = movimiento.getFecha().format(formatoFecha);
+                    int anchoTexto = g.getFontMetrics().stringWidth(etiqueta);
+                    g.setColor(MUTED);
+                    g.drawString(etiqueta, (int) (centro - anchoTexto / 2),
+                            arriba + altoGrafico + 22);
+                }
+            }
+            g.dispose();
+        }
+
+        private void pintarBarra(Graphics2D g, int x, int y, int ancho, int alto, Color color) {
+            if (alto <= 0) alto = 1;
+            g.setColor(color);
+            g.fillRoundRect(x, y, ancho, alto, 6, 6);
+        }
+    }
+
+    /** Crea el gráfico de movimientos y la lista de reposición del panel principal. */
+    private JPanel crearWidgets(List<MovimientoDia> movimientosIniciales,
+                                List<Producto> productosCriticos) {
+        JPanel widgets = new JPanel(new GridBagLayout());
+        widgets.setOpaque(false);
+
+        JPanel movimientos = new JPanel(new BorderLayout(10, 8));
+        movimientos.setBackground(SURFACE);
+        movimientos.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER),
+                BorderFactory.createEmptyBorder(14, 14, 12, 14)));
+
+        JPanel cabeceraMovimientos = new JPanel(new BorderLayout(10, 6));
+        cabeceraMovimientos.setOpaque(false);
+        JLabel tituloMovimientos = new JLabel("Movimientos de Inventario");
+        tituloMovimientos.setForeground(TEXT);
+        tituloMovimientos.setFont(tituloMovimientos.getFont().deriveFont(Font.BOLD, 15f));
+        cabeceraMovimientos.add(tituloMovimientos, BorderLayout.NORTH);
+
+        JLabel entradas = new JLabel();
+        JLabel salidas = new JLabel();
+        entradas.setForeground(new Color(56, 189, 248));
+        salidas.setForeground(new Color(245, 158, 66));
+        entradas.setFont(entradas.getFont().deriveFont(Font.BOLD, 13f));
+        salidas.setFont(salidas.getFont().deriveFont(Font.BOLD, 13f));
+
+        JPanel totalesLeyenda = new JPanel(new FlowLayout(FlowLayout.LEFT, 14, 0));
+        totalesLeyenda.setOpaque(false);
+        totalesLeyenda.add(entradas);
+        totalesLeyenda.add(salidas);
+        JLabel leyendaEntradas = leyenda("Entradas", new Color(56, 189, 248));
+        JLabel leyendaSalidas = leyenda("Salidas", new Color(245, 158, 66));
+        totalesLeyenda.add(leyendaEntradas);
+        totalesLeyenda.add(leyendaSalidas);
+        cabeceraMovimientos.add(totalesLeyenda, BorderLayout.SOUTH);
+
+        String[] rangos = {"Últimos 7 días", "Últimos 15 días", "Últimos 30 días"};
+        JComboBox<String> selectorRango = new JComboBox<>(rangos);
+        selectorRango.setBackground(PAGE_BLUE);
+        selectorRango.setForeground(TEXT);
+        selectorRango.setFocusable(false);
+        selectorRango.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER),
+                BorderFactory.createEmptyBorder(5, 8, 5, 8)));
+
+        JPanel ladoRango = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        ladoRango.setOpaque(false);
+        ladoRango.add(selectorRango);
+
+        JPanel cabeceraSuperior = new JPanel(new BorderLayout());
+        cabeceraSuperior.setOpaque(false);
+        cabeceraSuperior.add(cabeceraMovimientos, BorderLayout.CENTER);
+        cabeceraSuperior.add(ladoRango, BorderLayout.EAST);
+        movimientos.add(cabeceraSuperior, BorderLayout.NORTH);
+
+        GraficoMovimientos grafico = new GraficoMovimientos(movimientosIniciales);
+        actualizarTotalesMovimientos(entradas, salidas, movimientosIniciales);
+        movimientos.add(grafico, BorderLayout.CENTER);
+
+        selectorRango.addActionListener(evento -> {
+            int dias = rangoDias((String) selectorRango.getSelectedItem());
+            new SwingWorker<List<MovimientoDia>, Void>() {
+                @Override
+                protected List<MovimientoDia> doInBackground() throws Exception {
+                    return inventarioService.obtenerMovimientosUltimosDias(dias);
+                }
+
+                @Override
+                protected void done() {
+                    try {
+                        List<MovimientoDia> datos = get();
+                        grafico.setMovimientos(datos);
+                        actualizarTotalesMovimientos(entradas, salidas, datos);
+                    } catch (Exception error) {
+                        entradas.setText("Entradas: no disponibles");
+                        salidas.setText("Salidas: no disponibles");
+                    }
+                }
+            }.execute();
+        });
+
+        JPanel criticos = crearPanelStockCritico(productosCriticos);
+
+        GridBagConstraints izquierda = new GridBagConstraints();
+        izquierda.gridx = 0;
+        izquierda.gridy = 0;
+        izquierda.weightx = 0.65;
+        izquierda.weighty = 1;
+        izquierda.fill = GridBagConstraints.BOTH;
+        izquierda.insets = new Insets(0, 0, 0, 6);
+        widgets.add(movimientos, izquierda);
+
+        GridBagConstraints derecha = new GridBagConstraints();
+        derecha.gridx = 1;
+        derecha.gridy = 0;
+        derecha.weightx = 0.35;
+        derecha.weighty = 1;
+        derecha.fill = GridBagConstraints.BOTH;
+        derecha.insets = new Insets(0, 6, 0, 0);
+        widgets.add(criticos, derecha);
+        return widgets;
+    }
+
+    private JLabel leyenda(String texto, Color color) {
+        JLabel etiqueta = new JLabel("■ " + texto);
+        etiqueta.setForeground(color);
+        etiqueta.setFont(etiqueta.getFont().deriveFont(Font.PLAIN, 12f));
+        return etiqueta;
+    }
+
+    private int rangoDias(String seleccion) {
+        if ("Últimos 15 días".equals(seleccion)) return 15;
+        if ("Últimos 30 días".equals(seleccion)) return 30;
+        return 7;
+    }
+
+    private void actualizarTotalesMovimientos(JLabel entradas, JLabel salidas,
+                                              List<MovimientoDia> movimientos) {
+        int totalEntradas = 0;
+        int totalSalidas = 0;
+        for (MovimientoDia movimiento : movimientos) {
+            totalEntradas += movimiento.getEntradas();
+            totalSalidas += movimiento.getSalidas();
+        }
+        entradas.setText("Entradas: " + totalEntradas + " uds.");
+        salidas.setText("Salidas: " + totalSalidas + " uds.");
+    }
+
+    private JPanel crearPanelStockCritico(List<Producto> criticos) {
+        JPanel panel = new JPanel(new BorderLayout(8, 8));
+        panel.setBackground(SURFACE);
+        panel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER),
+                BorderFactory.createEmptyBorder(14, 14, 12, 14)));
+
+        JPanel encabezado = new JPanel(new BorderLayout(4, 4));
+        encabezado.setOpaque(false);
+        JLabel titulo = new JLabel("Stock bajo y agotados");
+        titulo.setForeground(TEXT);
+        titulo.setFont(titulo.getFont().deriveFont(Font.BOLD, 15f));
+        JLabel contador = new JLabel(String.valueOf(criticos.size()));
+        contador.setOpaque(true);
+        contador.setBackground(new Color(127, 29, 29));
+        contador.setForeground(new Color(254, 202, 202));
+        contador.setHorizontalAlignment(SwingConstants.CENTER);
+        contador.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+        JPanel tituloContador = new JPanel(new BorderLayout(8, 0));
+        tituloContador.setOpaque(false);
+        tituloContador.add(titulo, BorderLayout.CENTER);
+        tituloContador.add(contador, BorderLayout.EAST);
+        JLabel subtitulo = new JLabel("Prioriza la reposición de estos productos.");
+        subtitulo.setForeground(MUTED);
+        subtitulo.setFont(subtitulo.getFont().deriveFont(Font.PLAIN, 12f));
+        encabezado.add(tituloContador, BorderLayout.NORTH);
+        encabezado.add(subtitulo, BorderLayout.SOUTH);
+        panel.add(encabezado, BorderLayout.NORTH);
+
+        JPanel lista = new JPanel();
+        lista.setLayout(new javax.swing.BoxLayout(lista, javax.swing.BoxLayout.Y_AXIS));
+        lista.setOpaque(false);
+        if (criticos.isEmpty()) {
+            JLabel vacio = new JLabel("No hay productos críticos.");
+            vacio.setForeground(MUTED);
+            vacio.setBorder(BorderFactory.createEmptyBorder(12, 4, 12, 4));
+            lista.add(vacio);
+        } else {
+            for (Producto producto : criticos) {
+                lista.add(crearTarjetaProductoCritico(producto));
+                lista.add(javax.swing.Box.createVerticalStrut(6));
+            }
+        }
+        JScrollPane scroll = new JScrollPane(lista);
+        scroll.setBorder(null);
+        scroll.getViewport().setBackground(PAGE_BLUE);
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        panel.add(scroll, BorderLayout.CENTER);
+
+        JButton verTodo = new JButton("Ver todo el estado del inventario ->");
+        verTodo.setBackground(PAGE_BLUE);
+        verTodo.setForeground(BLUE);
+        verTodo.setFocusPainted(false);
+        verTodo.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER),
+                BorderFactory.createEmptyBorder(8, 10, 8, 10)));
+        verTodo.setEnabled(tieneAcceso("Estado del inventario"));
+        verTodo.addActionListener(evento -> abrirEstadoInventario());
+        panel.add(verTodo, BorderLayout.SOUTH);
+        return panel;
+    }
+
+    private JPanel crearTarjetaProductoCritico(Producto producto) {
+        JPanel tarjeta = new JPanel(new BorderLayout(8, 0));
+        tarjeta.setBackground(PAGE_BLUE);
+        tarjeta.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER),
+                BorderFactory.createEmptyBorder(8, 9, 8, 9)));
+
+        JPanel detalle = new JPanel(new GridLayout(2, 1));
+        detalle.setOpaque(false);
+        JLabel nombre = new JLabel(producto.getDescripcion());
+        nombre.setForeground(TEXT);
+        nombre.setFont(nombre.getFont().deriveFont(Font.BOLD, 12f));
+        JLabel codigoMinimo = new JLabel(producto.getCodigo()
+                + "  ·  Mínimo: " + producto.getStockMinimo() + " uds.");
+        codigoMinimo.setForeground(MUTED);
+        codigoMinimo.setFont(codigoMinimo.getFont().deriveFont(Font.PLAIN, 11f));
+        detalle.add(nombre);
+        detalle.add(codigoMinimo);
+
+        JLabel stock = new JLabel(producto.getStockInventario() + " uds.");
+        stock.setFont(stock.getFont().deriveFont(Font.BOLD, 13f));
+        stock.setForeground(producto.getStockInventario() == 0
+                ? new Color(248, 113, 113) : new Color(251, 146, 60));
+        stock.setHorizontalAlignment(SwingConstants.RIGHT);
+
+        tarjeta.add(detalle, BorderLayout.CENTER);
+        tarjeta.add(stock, BorderLayout.EAST);
+        return tarjeta;
     }
 
     /** Resalta la sección activa y deja el resto de opciones listas para navegar. */
