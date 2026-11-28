@@ -54,6 +54,24 @@ public class ProductoDAO {
         return productos;
     }
 
+    /** Lista productos agotados o con stock menor o igual al mínimo. */
+    public List<Producto> listarStockCritico() throws SQLException {
+        List<Producto> productos = new ArrayList<>();
+        String sql = "SELECT " + COLUMNAS
+                + " FROM public.\"PRODUCTOS\" "
+                + "WHERE \"Stock_Inventario\" <= \"Stock_Minimo\" "
+                + "ORDER BY \"Stock_Inventario\" ASC, \"Descripcion\" ASC";
+
+        try (Connection conexion = obtenerConexion();
+             PreparedStatement consulta = conexion.prepareStatement(sql);
+             ResultSet resultados = consulta.executeQuery()) {
+            while (resultados.next()) {
+                productos.add(mapear(resultados));
+            }
+        }
+        return productos;
+    }
+
     /** Busca un producto por el ID interno numérico. */
     public Producto obtenerPorId(int id) throws SQLException {
         // Este bloque consulta un producto por ID; el resultado llega en el ResultSet.
