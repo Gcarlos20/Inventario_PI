@@ -54,6 +54,9 @@ public class ProductoPanel extends JPanel {
 
     private final ProductoService productoService = new ProductoService();
     private final Runnable regresar;
+    private final boolean puedeCrear;
+    private final boolean puedeActualizar;
+    private final boolean puedeEliminar;
 
     private final DefaultTableModel modelo = new DefaultTableModel(
             new String[]{"ID", "Código", "Nombre del producto", "Precio", "Stock actual", "Estado", "Stock mínimo"}, 0) {
@@ -71,7 +74,7 @@ public class ProductoPanel extends JPanel {
     private final JTextField stock = new JTextField();
     private final JTextField nombreProducto = new JTextField();
     private final JComboBox<String> estado =
-            new JComboBox<>(new String[]{"Activo", "Disponible", "Poco stock"});
+            new JComboBox<>(new String[]{"Disponible", "Poco stock", "Agotado"});
     private final JTextField minimo = new JTextField();
     private final JLabel estadoVista = new JLabel("Preparando catálogo…");
 
@@ -86,7 +89,15 @@ public class ProductoPanel extends JPanel {
     private int filaSeleccionadaAnterior = -1;
 
     public ProductoPanel(Runnable regresar) {
+        this(regresar, true, true, true);
+    }
+
+    public ProductoPanel(Runnable regresar, boolean puedeCrear, boolean puedeActualizar,
+                         boolean puedeEliminar) {
         this.regresar = regresar;
+        this.puedeCrear = puedeCrear;
+        this.puedeActualizar = puedeActualizar;
+        this.puedeEliminar = puedeEliminar;
         construirVista();
         recargar();
     }
@@ -124,6 +135,11 @@ public class ProductoPanel extends JPanel {
         contenido.setBorder(null);
         contenido.setOpaque(false);
         contenido.setBackground(FONDO);
+        if (!puedeCrear && !puedeActualizar) {
+            editorConScroll.setVisible(false);
+            contenido.setDividerSize(0);
+            contenido.setDividerLocation(0);
+        }
         add(contenido, BorderLayout.CENTER);
 
         actualizarEstadoBotones();
@@ -536,7 +552,10 @@ public class ProductoPanel extends JPanel {
 
     private Object[] convertirFila(Producto producto) {
         return new Object[]{producto.getIdProducto(), producto.getCodigo(), producto.getDescripcion(),
-                producto.getPrecio(), producto.getStockInventario(), producto.getEstado(), producto.getStockMinimo()};
+                producto.getPrecio(), producto.getStockInventario(),
+                ProductoService.calcularEstadoInventario(
+                        producto.getStockInventario(), producto.getStockMinimo()),
+                producto.getStockMinimo()};
     }
 
     private int buscarFila(int id) {
@@ -554,18 +573,14 @@ public class ProductoPanel extends JPanel {
 
     /** Mantiene estados antiguos visibles cuando se modifica un registro existente. */
     private void seleccionarEstado(String valor) {
-        if (valor == null) {
-            estado.setSelectedItem("Activo");
-            return;
-        }
+        if (valor == null || "Activo".equalsIgnoreCase(valor)) valor = "Disponible";
         for (int i = 0; i < estado.getItemCount(); i++) {
             if (estado.getItemAt(i).equalsIgnoreCase(valor)) {
                 estado.setSelectedIndex(i);
                 return;
             }
         }
-        estado.addItem(valor);
-        estado.setSelectedItem(valor);
+        estado.setSelectedItem("Disponible");
     }
 
     /** Limpia el formulario y vuelve al modo de creación. */
@@ -576,16 +591,16 @@ public class ProductoPanel extends JPanel {
         precio.setText("");
         stock.setText("");
         nombreProducto.setText("");
-        estado.setSelectedItem("Activo");
+        estado.setSelectedItem("Disponible");
         minimo.setText("");
         actualizarEstadoBotones();
     }
 
     private void actualizarEstadoBotones() {
-        guardar.setEnabled(!tareaEnCurso);
-        actualizar.setEnabled(!tareaEnCurso && idSeleccionado != null);
-        eliminar.setEnabled(!tareaEnCurso && idSeleccionado != null);
-        limpiar.setEnabled(!tareaEnCurso);
+        guardar.setEnabled(!tareaEnCurso && puedeCrear);
+        actualizar.setEnabled(!tareaEnCurso && puedeActualizar && idSeleccionado != null);
+        eliminar.setEnabled(!tareaEnCurso && puedeEliminar && idSeleccionado != null);
+        limpiar.setEnabled(!tareaEnCurso && (puedeCrear || puedeActualizar));
         refrescar.setEnabled(!tareaEnCurso);
     }
 

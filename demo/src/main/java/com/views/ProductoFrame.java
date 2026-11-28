@@ -18,7 +18,7 @@ public class ProductoFrame extends AbstractCrudFrame<Producto> {
     private final JTextField stockField = new JTextField();
     private final JTextField descripcionField = new JTextField();
     private final JComboBox<String> estadoCombo =
-            new JComboBox<>(new String[]{"Activo", "Disponible", "Poco stock"});
+            new JComboBox<>(new String[]{"Disponible", "Poco stock", "Agotado"});
     private final JTextField stockMinimoField = new JTextField();
 
     public ProductoFrame() {
@@ -91,7 +91,7 @@ public class ProductoFrame extends AbstractCrudFrame<Producto> {
     // Bloque de selección que mantiene visible el estado guardado, incluso si es un valor antiguo.
     private void seleccionarEstado(String valor) {
         if (valor == null) {
-            estadoCombo.setSelectedItem("Activo");
+            estadoCombo.setSelectedItem("Disponible");
             return;
         }
         for (int i = 0; i < estadoCombo.getItemCount(); i++) {
@@ -130,7 +130,7 @@ public class ProductoFrame extends AbstractCrudFrame<Producto> {
         precioField.setText("");
         stockField.setText("");
         descripcionField.setText("");
-        estadoCombo.setSelectedItem("Activo");
+        estadoCombo.setSelectedItem("Disponible");
         stockMinimoField.setText("");
         codigoField.requestFocusInWindow();
     }

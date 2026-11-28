@@ -42,7 +42,7 @@ public class EstadoInventarioPanel extends JPanel {
     private final InventarioService inventarioService = new InventarioService();
     private final JTextField busqueda = new JTextField();
     private final JComboBox<String> filtroEstado = new JComboBox<>(
-            new String[]{"Todos los estados", "Activo", "Disponible", "Poco stock", "Agotado"});
+            new String[]{"Todos los estados", "Disponible", "Poco stock", "Agotado"});
     private final JLabel mensaje = new JLabel("Cargando inventario…");
     private final JLabel cantidadProductos = new JLabel("0");
     private final JLabel cantidadUnidades = new JLabel("0");
@@ -292,7 +292,7 @@ public class EstadoInventarioPanel extends JPanel {
                 etiqueta.setForeground("Poco stock".equalsIgnoreCase(estado) ? AMBAR
                         : "Disponible".equalsIgnoreCase(estado) ? VERDE
                         : "Agotado".equalsIgnoreCase(estado) ? ROJO
-                        : "Activo".equalsIgnoreCase(estado) ? AZUL : SUAVE);
+                        : SUAVE);
                 etiqueta.setBackground(CAMPO);
             }
             return etiqueta;
