@@ -37,13 +37,13 @@ public class InventarioService {
     public Resumen crearResumen(List<Producto> productos) {
         int unidades = 0;
         int stockBajo = 0;
-        int activos = 0;
+        int disponibles = 0;
         for (Producto producto : productos) {
             unidades += producto.getStockInventario();
             if (esStockBajo(producto)) stockBajo++;
-            if (producto.getEstado() != null && producto.getEstado().equalsIgnoreCase("Activo")) activos++;
+            if ("Disponible".equalsIgnoreCase(obtenerEstadoVisible(producto))) disponibles++;
         }
-        return new Resumen(productos.size(), unidades, stockBajo, activos);
+        return new Resumen(productos.size(), unidades, stockBajo, disponibles);
     }
 
     /** Agrupa las cifras de existencias que muestra la pantalla de estado. */
@@ -62,16 +62,17 @@ public class InventarioService {
         private final int productos;
         private final int unidades;
         private final int stockBajo;
-        private final int activos;
+        private final int disponibles;
 
-        private Resumen(int productos, int unidades, int stockBajo, int activos) {
+        private Resumen(int productos, int unidades, int stockBajo, int disponibles) {
             this.productos = productos; this.unidades = unidades;
-            this.stockBajo = stockBajo; this.activos = activos;
+            this.stockBajo = stockBajo; this.disponibles = disponibles;
         }
         public int getProductos() { return productos; }
         public int getUnidades() { return unidades; }
         public int getStockBajo() { return stockBajo; }
-        public int getActivos() { return activos; }
+        public int getActivos() { return disponibles; }
+        public int getDisponibles() { return disponibles; }
     }
 
     public static final class ResumenEstado {

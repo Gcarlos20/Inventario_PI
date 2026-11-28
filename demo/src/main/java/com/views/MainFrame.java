@@ -464,7 +464,7 @@ public class MainFrame extends JFrame {
         tarjetas.add(tarjeta("Productos", String.valueOf(resumen.getProductos()), "En el catálogo", BLUE));
         tarjetas.add(tarjeta("Unidades", String.valueOf(resumen.getUnidades()), "Existencias totales", new Color(34, 197, 142)));
         tarjetas.add(tarjeta("Stock bajo", String.valueOf(resumen.getStockBajo()), "En o bajo el mínimo", new Color(245, 158, 66)));
-        tarjetas.add(tarjeta("Activos", String.valueOf(resumen.getActivos()), "Disponibles", new Color(56, 189, 248)));
+        tarjetas.add(tarjeta("Disponibles", String.valueOf(resumen.getDisponibles()), "Stock sobre el mínimo", new Color(56, 189, 248)));
         return tarjetas;
     }
 

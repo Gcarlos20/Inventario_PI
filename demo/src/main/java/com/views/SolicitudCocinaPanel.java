@@ -211,7 +211,7 @@ public class SolicitudCocinaPanel extends JPanel {
         new SwingWorker<List<Producto>, Void>() {
             @Override protected List<Producto> doInBackground() throws Exception { return productosService.listarTodos(); }
             @Override protected void done() {
-                try { for (Producto p : get()) if ("Activo".equalsIgnoreCase(p.getEstado()) || "Disponible".equalsIgnoreCase(p.getEstado())) productos.addItem(p); }
+                try { for (Producto p : get()) if ("Disponible".equalsIgnoreCase(p.getEstado())) productos.addItem(p); }
                 catch (Exception error) { mostrarError("No se pudieron cargar los productos", error); }
             }
         }.execute();

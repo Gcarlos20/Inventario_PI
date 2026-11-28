@@ -74,7 +74,7 @@ public class ProductoPanel extends JPanel {
     private final JTextField stock = new JTextField();
     private final JTextField nombreProducto = new JTextField();
     private final JComboBox<String> estado =
-            new JComboBox<>(new String[]{"Activo", "Disponible", "Poco stock", "Agotado"});
+            new JComboBox<>(new String[]{"Disponible", "Poco stock", "Agotado"});
     private final JTextField minimo = new JTextField();
     private final JLabel estadoVista = new JLabel("Preparando catálogo…");
 
@@ -552,7 +552,10 @@ public class ProductoPanel extends JPanel {
 
     private Object[] convertirFila(Producto producto) {
         return new Object[]{producto.getIdProducto(), producto.getCodigo(), producto.getDescripcion(),
-                producto.getPrecio(), producto.getStockInventario(), producto.getEstado(), producto.getStockMinimo()};
+                producto.getPrecio(), producto.getStockInventario(),
+                ProductoService.calcularEstadoInventario(
+                        producto.getStockInventario(), producto.getStockMinimo()),
+                producto.getStockMinimo()};
     }
 
     private int buscarFila(int id) {
@@ -570,18 +573,14 @@ public class ProductoPanel extends JPanel {
 
     /** Mantiene estados antiguos visibles cuando se modifica un registro existente. */
     private void seleccionarEstado(String valor) {
-        if (valor == null) {
-            estado.setSelectedItem("Activo");
-            return;
-        }
+        if (valor == null || "Activo".equalsIgnoreCase(valor)) valor = "Disponible";
         for (int i = 0; i < estado.getItemCount(); i++) {
             if (estado.getItemAt(i).equalsIgnoreCase(valor)) {
                 estado.setSelectedIndex(i);
                 return;
             }
         }
-        estado.addItem(valor);
-        estado.setSelectedItem(valor);
+        estado.setSelectedItem("Disponible");
     }
 
     /** Limpia el formulario y vuelve al modo de creación. */
@@ -592,7 +591,7 @@ public class ProductoPanel extends JPanel {
         precio.setText("");
         stock.setText("");
         nombreProducto.setText("");
-        estado.setSelectedItem("Activo");
+        estado.setSelectedItem("Disponible");
         minimo.setText("");
         actualizarEstadoBotones();
     }

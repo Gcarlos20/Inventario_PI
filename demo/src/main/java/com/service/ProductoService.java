@@ -70,6 +70,14 @@ public class ProductoService {
                 || producto.getStockInventario() < 0 || producto.getStockMinimo() < 0) {
             throw new IllegalArgumentException("Precio y existencias no pueden ser negativos.");
         }
+        producto.setEstado(calcularEstadoInventario(
+                producto.getStockInventario(), producto.getStockMinimo()));
+    }
+
+    public static String calcularEstadoInventario(int stock, int stockMinimo) {
+        if (stock <= 0) return "Agotado";
+        if (stock <= stockMinimo) return "Poco stock";
+        return "Disponible";
     }
 
     // La compra conserva el uso de la conexión transaccional compartida.

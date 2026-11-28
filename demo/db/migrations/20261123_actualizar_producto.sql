@@ -18,7 +18,11 @@ BEGIN
         "Precio" = p_precio,
         "Stock_Inventario" = p_stock_inventario,
         "Descripcion" = p_descripcion,
-        "Estado" = p_estado,
+        "Estado" = CASE
+            WHEN p_stock_inventario <= 0 THEN 'Agotado'
+            WHEN p_stock_inventario <= p_stock_minimo THEN 'Poco stock'
+            ELSE 'Disponible'
+        END,
         "Stock_Minimo" = p_stock_minimo
     WHERE "Id_Producto" = p_id_producto;
 
