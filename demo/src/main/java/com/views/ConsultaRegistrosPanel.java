@@ -3,18 +3,23 @@ package com.views;
 import com.Connection.ConexionDatabase;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.FlowLayout;
 import java.awt.Font;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.concurrent.ExecutionException;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import javax.swing.JTextField;
 import javax.swing.SwingWorker;
 import javax.swing.table.DefaultTableModel;
 
@@ -33,23 +38,48 @@ public class ConsultaRegistrosPanel extends JPanel {
     };
     private final JTable tabla = new JTable(modelo);
     private final JLabel mensaje = new JLabel("Cargando registros…");
+    private final JComboBox<String> periodo = new JComboBox<>(
+            new String[]{"Día", "Mes", "Año", "Trimestre"});
+    private final JTextField fechaReferencia = new JTextField(LocalDate.now().toString(), 10);
 
     public ConsultaRegistrosPanel(Tipo tipo) {
         this.tipo = tipo;
         setLayout(new BorderLayout(0, 10));
         setBackground(FONDO);
         setBorder(BorderFactory.createEmptyBorder(2, 0, 0, 0));
-        JPanel encabezado = new JPanel(new BorderLayout(10, 0));
+        JPanel encabezado = new JPanel(new BorderLayout(10, 8));
         encabezado.setBackground(SUPERFICIE);
         encabezado.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(BORDE),
                 BorderFactory.createEmptyBorder(10, 12, 10, 12)));
         JLabel titulo = new JLabel(titulo());
         titulo.setForeground(TEXTO);
         titulo.setFont(titulo.getFont().deriveFont(Font.BOLD, 16f));
-        encabezado.add(titulo, BorderLayout.WEST);
+        encabezado.add(titulo, BorderLayout.NORTH);
+        JPanel controles = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        controles.setOpaque(false);
+        if (tipo == Tipo.HISTORIAL) {
+            JLabel etiquetaPeriodo = new JLabel("Filtrar por");
+            etiquetaPeriodo.setForeground(TEXTO);
+            controles.add(etiquetaPeriodo);
+            periodo.setToolTipText("Elige día, mes, año o trimestre");
+            periodo.setBackground(FONDO);
+            periodo.setForeground(TEXTO);
+            controles.add(periodo);
+            JLabel etiquetaFecha = new JLabel("Fecha (AAAA-MM-DD)");
+            etiquetaFecha.setForeground(TEXTO);
+            controles.add(etiquetaFecha);
+            fechaReferencia.setToolTipText("La fecha define el día, mes, año o trimestre que se consulta");
+            fechaReferencia.setBackground(FONDO);
+            fechaReferencia.setForeground(TEXTO);
+            fechaReferencia.setCaretColor(TEXTO);
+            fechaReferencia.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(BORDE),
+                    BorderFactory.createEmptyBorder(5, 7, 5, 7)));
+            controles.add(fechaReferencia);
+        }
         JButton actualizar = new JButton("Actualizar");
         actualizar.addActionListener(e -> cargar());
-        encabezado.add(actualizar, BorderLayout.EAST);
+        controles.add(actualizar);
+        encabezado.add(controles, BorderLayout.CENTER);
         add(encabezado, BorderLayout.NORTH);
         tabla.setFillsViewportHeight(true);
         tabla.setRowHeight(28);
@@ -88,7 +118,8 @@ public class ConsultaRegistrosPanel extends JPanel {
             case MERMAS:
                 return movimientosSql() + " WHERE m.\"Id_Tipo_Movimiento\" IN (5, 6)";
             default:
-                return movimientosSql();
+                return movimientosSql() + " WHERE m.\"Fecha_Movimiento\" >= ? "
+                        + "AND m.\"Fecha_Movimiento\" < ? ORDER BY m.\"Fecha_Movimiento\" DESC";
         }
     }
 
@@ -97,35 +128,60 @@ public class ConsultaRegistrosPanel extends JPanel {
                 + "p.\"Descripcion\", m.\"Cantidad\", m.\"Stock_Anterior\", m.\"Stock_Nuevo\", "
                 + "m.\"Motivo\", COALESCE(u.\"Nombre\", '') || ' ' || COALESCE(u.\"Apellido\", '') AS \"Usuario\" "
                 + "FROM public.\"MOVIMIENTOS\" m LEFT JOIN public.\"PRODUCTOS\" p "
-                + "ON p.\"Id_producto\" = m.\"Id_Producto\" LEFT JOIN public.\"USUARIO\" u "
+                + "ON p.\"Id_Producto\" = m.\"Id_Producto\" LEFT JOIN public.\"USUARIO\" u "
                 + "ON u.\"Id_Usuario\" = m.\"Id_Usuario\"";
     }
 
     private void cargar() {
-        mensaje.setText("Cargando registros…");
+        final RangoFechas rango;
+        if (tipo == Tipo.HISTORIAL) {
+            try {
+                LocalDate fecha = LocalDate.parse(fechaReferencia.getText().trim());
+                rango = RangoFechas.desde(fecha, (String) periodo.getSelectedItem());
+            } catch (DateTimeParseException | IllegalArgumentException error) {
+                mensaje.setText("Ingresa una fecha válida con formato AAAA-MM-DD.");
+                return;
+            }
+            mensaje.setText("Cargando historial del período…");
+        } else {
+            rango = null;
+            mensaje.setText("Cargando registros…");
+        }
         new SwingWorker<Object[][], Void>() {
             private String[] columnas;
             @Override protected Object[][] doInBackground() throws Exception {
                 try (Connection conexion = ConexionDatabase.conectar();
-                     PreparedStatement consulta = conexion.prepareStatement(consultaSql());
-                     ResultSet resultado = consulta.executeQuery()) {
-                    ResultSetMetaData meta = resultado.getMetaData();
-                    columnas = new String[meta.getColumnCount()];
-                    for (int i = 0; i < columnas.length; i++) columnas[i] = meta.getColumnLabel(i + 1);
-                    java.util.List<Object[]> filas = new java.util.ArrayList<>();
-                    while (resultado.next()) {
-                        Object[] fila = new Object[columnas.length];
-                        for (int i = 0; i < fila.length; i++) fila[i] = resultado.getObject(i + 1);
-                        filas.add(fila);
+                     PreparedStatement consulta = conexion.prepareStatement(consultaSql())) {
+                    if (rango != null) {
+                        consulta.setTimestamp(1, java.sql.Timestamp.valueOf(rango.inicio.atStartOfDay()));
+                        consulta.setTimestamp(2, java.sql.Timestamp.valueOf(rango.fin.atStartOfDay()));
                     }
-                    return filas.toArray(new Object[0][]);
+                    try (ResultSet resultado = consulta.executeQuery()) {
+                        ResultSetMetaData meta = resultado.getMetaData();
+                        columnas = new String[meta.getColumnCount()];
+                        for (int i = 0; i < columnas.length; i++) {
+                            columnas[i] = meta.getColumnLabel(i + 1);
+                        }
+                        java.util.List<Object[]> filas = new java.util.ArrayList<>();
+                        while (resultado.next()) {
+                            Object[] fila = new Object[columnas.length];
+                            for (int i = 0; i < fila.length; i++) fila[i] = resultado.getObject(i + 1);
+                            filas.add(fila);
+                        }
+                        return filas.toArray(new Object[0][]);
+                    }
                 }
             }
             @Override protected void done() {
                 try {
                     Object[][] filas = get();
                     modelo.setDataVector(filas, columnas);
-                    mensaje.setText("Registros encontrados: " + filas.length);
+                    if (rango == null) {
+                        mensaje.setText("Registros encontrados: " + filas.length);
+                    } else {
+                        mensaje.setText("Período: " + rango.inicio + " a " + rango.fin.minusDays(1)
+                                + " · Registros encontrados: " + filas.length);
+                    }
                 } catch (Exception error) {
                     Throwable causa = error instanceof ExecutionException && error.getCause() != null
                             ? error.getCause() : error;
@@ -133,5 +189,30 @@ public class ConsultaRegistrosPanel extends JPanel {
                 }
             }
         }.execute();
+    }
+
+    private static final class RangoFechas {
+        private final LocalDate inicio;
+        private final LocalDate fin;
+
+        private RangoFechas(LocalDate inicio, LocalDate fin) {
+            this.inicio = inicio;
+            this.fin = fin;
+        }
+
+        private static RangoFechas desde(LocalDate fecha, String periodo) {
+            if ("Día".equals(periodo)) return new RangoFechas(fecha, fecha.plusDays(1));
+            if ("Mes".equals(periodo)) {
+                LocalDate inicio = fecha.withDayOfMonth(1);
+                return new RangoFechas(inicio, inicio.plusMonths(1));
+            }
+            if ("Año".equals(periodo)) {
+                LocalDate inicio = fecha.withDayOfYear(1);
+                return new RangoFechas(inicio, inicio.plusYears(1));
+            }
+            int mesInicioTrimestre = ((fecha.getMonthValue() - 1) / 3) * 3 + 1;
+            LocalDate inicio = fecha.withMonth(mesInicioTrimestre).withDayOfMonth(1);
+            return new RangoFechas(inicio, inicio.plusMonths(3));
+        }
     }
 }
