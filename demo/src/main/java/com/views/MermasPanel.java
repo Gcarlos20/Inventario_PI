@@ -17,8 +17,10 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
@@ -53,6 +55,8 @@ public class MermasPanel extends JPanel {
     private static final Color VERDE = new Color(34, 197, 142);
     private static final Color ROJO = new Color(153, 53, 65);
     private static final DateTimeFormatter FECHA_TABLA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter FECHA_HORA_REGISTRO =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd hh:mm a", Locale.forLanguageTag("es-CO"));
 
     private final Usuario usuarioActivo;
     private final MermaService mermaService = new MermaService();
@@ -478,7 +482,7 @@ public class MermasPanel extends JPanel {
             return;
         }
         Merma merma = new Merma(lote.getIdLote(), producto.getIdProducto(), unidades,
-                tipo.idTipoMovimiento, nota);
+                tipo.idTipoMovimiento, nota, fecha);
         LineaTemporal linea = new LineaTemporal(
                 merma, producto.getCodigo(), producto.getDescripcion(), lote, tipo, fecha);
         lineas.add(linea);
@@ -528,7 +532,8 @@ public class MermasPanel extends JPanel {
         for (LineaTemporal linea : lineas) {
             Merma original = linea.merma;
             mermas.add(new Merma(original.getIdLote(), original.getIdProducto(),
-                    original.getCantidad(), original.getIdTipoMovimiento(), justificacion));
+                    original.getCantidad(), original.getIdTipoMovimiento(), justificacion,
+                    original.getFechaMovimiento()));
         }
         Producto productoSeleccionado = (Producto) productosEncontrados.getSelectedItem();
         int idProductoRefrescar = mermas.get(0).getIdProducto();
@@ -545,17 +550,17 @@ public class MermasPanel extends JPanel {
         guardando = true;
         setControlesHabilitados(false);
         estado.setText("Registrando bajas…");
-        new SwingWorker<Integer, Void>() {
+        new SwingWorker<MermaService.ResumenRegistro, Void>() {
             @Override
-            protected Integer doInBackground() throws Exception {
-                return mermaService.registrarMermas(mermas, usuarioActivo);
+            protected MermaService.ResumenRegistro doInBackground() throws Exception {
+                return mermaService.registrarMermasConResumen(mermas, usuarioActivo);
             }
 
             @Override
             protected void done() {
-                final int movimientos;
+                final MermaService.ResumenRegistro resumen;
                 try {
-                    movimientos = get();
+                    resumen = get();
                 } catch (Exception error) {
                     guardando = false;
                     setControlesHabilitados(true);
@@ -565,6 +570,7 @@ public class MermasPanel extends JPanel {
                     return;
                 }
 
+                String mensajeConfirmacion = mensajeConfirmacion(resumen);
                 guardando = false;
                 lineas.clear();
                 modelo.setRowCount(0);
@@ -572,11 +578,38 @@ public class MermasPanel extends JPanel {
                 registrar.setEnabled(false);
                 estado.setText("Bajas registradas correctamente");
                 JOptionPane.showMessageDialog(MermasPanel.this,
-                        "Se registraron correctamente " + movimientos + " movimiento(s) de baja.",
+                        mensajeConfirmacion,
                         "Mermas y bajas", JOptionPane.INFORMATION_MESSAGE);
                 recargarProductoYLotes(productoParaRefrescar);
             }
         }.execute();
+    }
+
+    private String mensajeConfirmacion(MermaService.ResumenRegistro resumen) {
+        StringBuilder mensaje = new StringBuilder("Se dieron de baja ")
+                .append(resumen.getCantidadTotal()).append(" unidad(es) en total.")
+                .append("\nLotes descontados:");
+        for (MermaService.DescuentoLote descuento : resumen.getLotesDescontados()) {
+            String producto = "Producto #" + descuento.getIdProducto();
+            for (LineaTemporal linea : lineas) {
+                if (linea.merma.getIdProducto() == descuento.getIdProducto()) {
+                    producto = linea.codigo + " · " + linea.producto;
+                    break;
+                }
+            }
+            mensaje.append("\n• ").append(producto).append(" — ");
+            if (descuento.getIdLote() > 0) {
+                mensaje.append("lote #").append(descuento.getIdLote());
+            } else {
+                mensaje.append("stock general (sin lote)");
+            }
+            mensaje.append(": ").append(descuento.getCantidad()).append(" unidad(es)");
+        }
+        LocalDateTime fechaHoraRegistro = resumen.getFechaHoraRegistro();
+        mensaje.append("\nHora exacta del registro (Bogotá): ")
+                .append(fechaHoraRegistro.format(FECHA_HORA_REGISTRO))
+                .append("\nMovimientos registrados: ").append(resumen.getMovimientos());
+        return mensaje.toString();
     }
 
     private void setControlesHabilitados(boolean habilitados) {

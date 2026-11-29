@@ -1,6 +1,7 @@
 package com.service;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.model.Merma;
 import com.model.Usuario;
@@ -37,6 +38,14 @@ class MermaServiceTest {
         merma.setIdTipoMovimiento(2);
         assertThrows(IllegalArgumentException.class,
                 () -> servicio.registrarMermas(List.of(merma), usuarioValido()));
+    }
+
+    @Test
+    void observacionIncluyeHoraLocalYLoteAfectado() {
+        assertEquals("Producto dañado | Hora: 14:35 | Lote #9 | Cantidad: 2",
+                MermaService.observacionMovimiento("Producto dañado", "14:35", 9, 2));
+        assertEquals("Sin fecha | Hora: 14:35 | Sin lote asignado (stock general) | Cantidad: 1",
+                MermaService.observacionMovimiento("Sin fecha", "14:35", 0, 1));
     }
 
     private Merma mermaValida() {

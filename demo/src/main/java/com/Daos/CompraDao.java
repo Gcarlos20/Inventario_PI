@@ -10,9 +10,17 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 
 /** Ejecuta sentencias SQL de compra y movimiento con la conexión del servicio. */
 public class CompraDao {
+    private static final ZoneId ZONA_COLOMBIA = ZoneId.of("America/Bogota");
+    private static final DateTimeFormatter HORA_LOCAL =
+            DateTimeFormatter.ofPattern("hh:mm a", Locale.forLanguageTag("es-CO"));
+
     /** Inserta la cabecera de compra usando la conexión transaccional del servicio. */
     public int insertar(Connection conexion, Compra compra) throws SQLException {
         String sql = "INSERT INTO public.\"COMPRAS\" "
@@ -59,8 +67,15 @@ public class CompraDao {
             consulta.setInt(3, stockAnterior);
             consulta.setInt(4, stockNuevo);
             consulta.setString(5, "Compra");
-            consulta.setTimestamp(6, Timestamp.valueOf(LocalDateTime.now()));
-            consulta.setString(7, detalle.getObservacion());
+            LocalDate fechaCompra = compra.getFechaCompras();
+            LocalDateTime fechaMovimiento = fechaCompra != null
+                    ? fechaCompra.atStartOfDay() : LocalDateTime.now(ZONA_COLOMBIA);
+            consulta.setTimestamp(6, Timestamp.valueOf(fechaMovimiento));
+            String observacion = detalle.getObservacion();
+            ZonedDateTime horaRegistro = ZonedDateTime.now(ZONA_COLOMBIA);
+            consulta.setString(7, (observacion == null || observacion.isBlank()
+                    ? "" : observacion.trim() + " | ")
+                    + "Hora: " + HORA_LOCAL.format(horaRegistro));
             consulta.setInt(8, idTipoMovimiento);
             consulta.setInt(9, detalle.getIdProducto());
             consulta.setInt(10, compra.getIdUsuario());

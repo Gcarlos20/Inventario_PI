@@ -3,8 +3,12 @@ package com.views;
 import java.awt.Color;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -23,10 +27,15 @@ final class HistorialPdfExporter {
     private static final Color FILA_PAR = new Color(241, 245, 249);
     private static final Color BLANCO = Color.WHITE;
     private static final float MARGEN = 34f;
-    private static final float ALTO_FILA = 24f;
     private static final float TAMANO_TEXTO = 7.2f;
+    private static final float ESPACIADO_LINEA = 9f;
+    private static final float ALTO_MINIMO_FILA = 22f;
+    private static final ZoneId ZONA_COLOMBIA = ZoneId.of("America/Bogota");
+    private static final DateTimeFormatter FECHA_HORA_GENERACION =
+            DateTimeFormatter.ofPattern("dd/MM/yyyy hh:mm a", Locale.forLanguageTag("es-CO"));
     private static final float[] PESOS_COLUMNAS = {
-        1.2f, 0.9f, 0.8f, 1.7f, 0.65f, 0.9f, 0.9f, 1.8f, 1.2f, 0.75f, 1.0f, 1.05f, 1.05f
+        1.25f, 1.5f, 0.85f, 0.8f, 2.0f, 0.55f, 1.05f,
+        1.05f, 2.0f, 0.9f, 0.5f, 1.0f, 1.0f, 0.65f
     };
 
     private HistorialPdfExporter() { }
@@ -45,16 +54,25 @@ final class HistorialPdfExporter {
                 try (PDPageContentStream contenido = new PDPageContentStream(documento, pagina)) {
                     dibujarCabecera(contenido, paginaHorizontal, periodo, filas.length, regular, negrita);
                     float cursorSuperior = 111f;
-                    dibujarFila(contenido, paginaHorizontal, columnas, anchos, cursorSuperior,
-                            ALTO_FILA, AZUL_CLARO, BLANCO, negrita, true);
-                    cursorSuperior += ALTO_FILA;
-                    while (indiceFila < filas.length
-                            && cursorSuperior + ALTO_FILA < paginaHorizontal.getHeight() - 34f) {
+                    Object[] encabezados = encabezados(columnas);
+                    float altoEncabezado = calcularAltoFila(encabezados, anchos, negrita, 7.5f);
+                    dibujarFila(contenido, paginaHorizontal, encabezados, anchos, cursorSuperior,
+                            altoEncabezado, AZUL_CLARO, BLANCO, negrita, true);
+                    cursorSuperior += altoEncabezado;
+                    int filasEnPagina = 0;
+                    while (indiceFila < filas.length) {
+                        float altoFila = calcularAltoFila(filas[indiceFila], anchos,
+                                regular, TAMANO_TEXTO);
+                        if (cursorSuperior + altoFila >= paginaHorizontal.getHeight() - 34f
+                                && filasEnPagina > 0) {
+                            break;
+                        }
                         Color fondo = indiceFila % 2 == 0 ? FILA_PAR : BLANCO;
                         dibujarFila(contenido, paginaHorizontal, filas[indiceFila], anchos, cursorSuperior,
-                                ALTO_FILA, fondo, TEXTO, regular, false);
-                        cursorSuperior += ALTO_FILA;
+                                altoFila, fondo, TEXTO, regular, false);
+                        cursorSuperior += altoFila;
                         indiceFila++;
+                        filasEnPagina++;
                     }
                     dibujarPie(contenido, paginaHorizontal, documento.getNumberOfPages(), regular);
                 }
@@ -77,8 +95,8 @@ final class HistorialPdfExporter {
         texto(contenido, negrita, 19f, MARGEN + 17f, alto - 49f, "Historial de movimientos");
         texto(contenido, regular, 9f, MARGEN + 17f, alto - 67f, "Reporte de inventario  |  " + periodo);
 
-        String fechaGeneracion = "Generado: " + LocalDateTime.now().format(
-                DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
+        String fechaGeneracion = ("Generado: " + FECHA_HORA_GENERACION.format(
+                ZonedDateTime.now(ZONA_COLOMBIA))).replace('\u00a0', ' ').replace('\u202f', ' ');
         float anchoFecha = negrita.getStringWidth(fechaGeneracion) / 1000f * 8.5f;
         texto(contenido, negrita, 8.5f, ancho - MARGEN - anchoFecha, alto - 45f, fechaGeneracion);
         texto(contenido, regular, 8.5f, ancho - MARGEN - 120f, alto - 64f,
@@ -89,6 +107,7 @@ final class HistorialPdfExporter {
                                     float[] anchos, float cursorSuperior, float alto,
                                     Color fondo, Color colorTexto, PDFont fuente, boolean encabezado)
             throws IOException {
+        float tamano = encabezado ? 6.8f : TAMANO_TEXTO;
         float x = MARGEN;
         float y = pagina.getHeight() - cursorSuperior - alto;
         for (int columna = 0; columna < anchos.length; columna++) {
@@ -102,12 +121,48 @@ final class HistorialPdfExporter {
 
             String valor = columna < valores.length && valores[columna] != null
                     ? String.valueOf(valores[columna]) : "";
-            valor = ajustarTexto(valor, fuente, TAMANO_TEXTO, anchos[columna] - 10f);
+            List<String> lineas = envolverTexto(valor, fuente, tamano, anchos[columna] - 10f);
             contenido.setNonStrokingColor(colorTexto);
-            float baseline = y + (alto - TAMANO_TEXTO) / 2f + 1.5f;
-            texto(contenido, fuente, encabezado ? 7.5f : TAMANO_TEXTO, x + 5f, baseline, valor);
+            float baseline = y + alto - (alto - lineas.size() * ESPACIADO_LINEA) / 2f
+                    - tamano;
+            for (String linea : lineas) {
+                texto(contenido, fuente, tamano, x + 5f, baseline, linea);
+                baseline -= ESPACIADO_LINEA;
+            }
             x += anchos[columna];
         }
+    }
+
+    private static float calcularAltoFila(Object[] valores, float[] anchos, PDFont fuente,
+                                          float tamano) throws IOException {
+        int maxLineas = 1;
+        for (int columna = 0; columna < anchos.length; columna++) {
+            String valor = columna < valores.length && valores[columna] != null
+                    ? String.valueOf(valores[columna]) : "";
+            maxLineas = Math.max(maxLineas,
+                    envolverTexto(valor, fuente, tamano, anchos[columna] - 10f).size());
+        }
+        return Math.max(ALTO_MINIMO_FILA, maxLineas * ESPACIADO_LINEA + 10f);
+    }
+
+    private static Object[] encabezados(String[] columnas) {
+        Object[] resultado = new Object[columnas.length];
+        for (int i = 0; i < columnas.length; i++) {
+            String columna = columnas[i];
+            switch (columna) {
+                case "Tipo_Movimiento": resultado[i] = "Tipo"; break;
+                case "Codigo": resultado[i] = "Código"; break;
+                case "Descripcion": resultado[i] = "Descripción"; break;
+                case "Cantidad": resultado[i] = "Cant."; break;
+                case "Stock_Anterior": resultado[i] = "Stock Ant."; break;
+                case "Stock_Nuevo": resultado[i] = "Stock Nvo."; break;
+                case "Ingreso lote": resultado[i] = "Ingreso"; break;
+                case "Vencimiento": resultado[i] = "Vence"; break;
+                case "Disponible en lote": resultado[i] = "Disp."; break;
+                default: resultado[i] = columna;
+            }
+        }
+        return resultado;
     }
 
     private static void dibujarPie(PDPageContentStream contenido, PDRectangle pagina,
@@ -138,18 +193,47 @@ final class HistorialPdfExporter {
         return anchos;
     }
 
-    private static String ajustarTexto(String valor, PDFont fuente, float tamano, float anchoMaximo)
+    private static List<String> envolverTexto(String valor, PDFont fuente, float tamano,
+                                              float anchoMaximo)
             throws IOException {
-        String unaLinea = valor.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ').trim();
+        String unaLinea = valor.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ')
+                .replace('\u00a0', ' ').replace('\u202f', ' ').trim();
         unaLinea = reemplazarNoSoportados(unaLinea, fuente);
-        if (fuente.getStringWidth(unaLinea) / 1000f * tamano <= anchoMaximo) return unaLinea;
-        String sufijo = "...";
-        int longitud = unaLinea.length();
-        while (longitud > 0 && fuente.getStringWidth(unaLinea.substring(0, longitud) + sufijo)
-                / 1000f * tamano > anchoMaximo) {
-            longitud--;
+        List<String> lineas = new ArrayList<>();
+        if (unaLinea.isEmpty()) {
+            lineas.add("");
+            return lineas;
         }
-        return unaLinea.substring(0, longitud) + sufijo;
+        StringBuilder linea = new StringBuilder();
+        for (String palabra : unaLinea.split("\\s+")) {
+            String candidata = linea.length() == 0 ? palabra : linea + " " + palabra;
+            if (cabeEnAncho(candidata, fuente, tamano, anchoMaximo)) {
+                linea.setLength(0);
+                linea.append(candidata);
+                continue;
+            }
+            if (linea.length() > 0) {
+                lineas.add(linea.toString());
+                linea.setLength(0);
+            }
+            while (!palabra.isEmpty() && !cabeEnAncho(palabra, fuente, tamano, anchoMaximo)) {
+                int corte = palabra.length();
+                while (corte > 1 && !cabeEnAncho(palabra.substring(0, corte),
+                        fuente, tamano, anchoMaximo)) {
+                    corte--;
+                }
+                lineas.add(palabra.substring(0, corte));
+                palabra = palabra.substring(corte);
+            }
+            linea.append(palabra);
+        }
+        if (linea.length() > 0) lineas.add(linea.toString());
+        return lineas;
+    }
+
+    private static boolean cabeEnAncho(String texto, PDFont fuente, float tamano,
+                                       float anchoMaximo) throws IOException {
+        return fuente.getStringWidth(texto) / 1000f * tamano <= anchoMaximo;
     }
 
     private static String reemplazarNoSoportados(String valor, PDFont fuente) {

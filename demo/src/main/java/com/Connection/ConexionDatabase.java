@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.Properties;
 
 public class ConexionDatabase {
@@ -35,7 +36,18 @@ public class ConexionDatabase {
         }
 
         DriverManager.setLoginTimeout(3);
-        return DriverManager.getConnection(URL, USUARIO, password);
+        Connection conexion = DriverManager.getConnection(URL, USUARIO, password);
+        try (Statement sentencia = conexion.createStatement()) {
+            sentencia.execute("SET TIME ZONE 'America/Bogota'");
+            return conexion;
+        } catch (SQLException error) {
+            try {
+                conexion.close();
+            } catch (SQLException errorCierre) {
+                error.addSuppressed(errorCierre);
+            }
+            throw error;
+        }
     }
 
     private static String resolverPassword() throws SQLException {

@@ -128,7 +128,8 @@ public class ConteoFisicoService {
                                 conexion, detalle.getIdProducto(), stockNuevo);
                         conteoDao.insertarMovimientoAjuste(
                                 conexion, detalle, stockAnterior, stockNuevo, idConteo,
-                                adminDueno.getIdUsuario(), idTipoMovimiento);
+                                adminDueno.getIdUsuario(), idTipoMovimiento,
+                                datos.getFechaConteo());
                     }
                     conteoDao.actualizarEstado(conexion, idConteo, "Aprobado y aplicado");
                 }

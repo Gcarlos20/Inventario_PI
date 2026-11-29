@@ -12,11 +12,19 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /** Consultas de cabeceras, detalles y movimientos de conteos físicos. */
 public class ConteoFisicoDao {
+    private static final ZoneId ZONA_COLOMBIA = ZoneId.of("America/Bogota");
+    private static final DateTimeFormatter HORA_LOCAL =
+            DateTimeFormatter.ofPattern("hh:mm a", Locale.forLanguageTag("es-CO"));
+
     public long insertarConteo(Connection conexion, ConteoFisico conteo, long idUsuario,
                                String estado) throws SQLException {
         String sql = "INSERT INTO public.\"CONTEO_FISICO\" "
@@ -176,7 +184,8 @@ public class ConteoFisicoDao {
 
     public DatosAprobacion obtenerDatosAprobacion(Connection conexion, long idConteo)
             throws SQLException {
-        String sql = "SELECT \"Id_Usuario\", \"Estado\" FROM public.\"CONTEO_FISICO\" "
+        String sql = "SELECT \"Id_Usuario\", \"Estado\", \"Fecha_Conteo\" "
+                + "FROM public.\"CONTEO_FISICO\" "
                 + "WHERE \"Id_Conteo\" = ? FOR UPDATE";
         try (PreparedStatement consulta = conexion.prepareStatement(sql)) {
             consulta.setLong(1, idConteo);
@@ -186,7 +195,9 @@ public class ConteoFisicoDao {
                 }
                 long idUsuario = resultado.getLong("Id_Usuario");
                 Long idUsuarioRegistrador = resultado.wasNull() ? null : idUsuario;
-                return new DatosAprobacion(idUsuarioRegistrador, resultado.getString("Estado"));
+                Date fecha = resultado.getDate("Fecha_Conteo");
+                return new DatosAprobacion(idUsuarioRegistrador, resultado.getString("Estado"),
+                        fecha != null ? fecha.toLocalDate() : null);
             }
         }
     }
@@ -249,7 +260,8 @@ public class ConteoFisicoDao {
 
     public void insertarMovimientoAjuste(Connection conexion, DetalleConteo detalle,
                                          BigDecimal stockAnterior, BigDecimal stockNuevo,
-                                         long idConteo, long idUsuario, int idTipoMovimiento)
+                                         long idConteo, long idUsuario, int idTipoMovimiento,
+                                         LocalDate fechaMovimiento)
             throws SQLException {
         boolean entrada = detalle.getDiferencia().compareTo(BigDecimal.ZERO) > 0;
         String sql = "INSERT INTO public.\"MOVIMIENTOS\" "
@@ -262,8 +274,13 @@ public class ConteoFisicoDao {
             consulta.setBigDecimal(3, stockAnterior);
             consulta.setBigDecimal(4, stockNuevo);
             consulta.setString(5, "Ajuste de inventario por conteo físico #" + idConteo);
-            consulta.setTimestamp(6, Timestamp.valueOf(LocalDateTime.now()));
-            consulta.setString(7, detalle.getObservacion());
+            LocalDateTime fechaLocal = fechaMovimiento != null
+                    ? fechaMovimiento.atStartOfDay() : LocalDateTime.now(ZONA_COLOMBIA);
+            consulta.setTimestamp(6, Timestamp.valueOf(fechaLocal));
+            String observacion = detalle.getObservacion();
+            consulta.setString(7, (observacion == null || observacion.isBlank()
+                    ? "" : observacion.trim() + " | ")
+                    + "Hora: " + HORA_LOCAL.format(ZonedDateTime.now(ZONA_COLOMBIA)));
             consulta.setInt(8, idTipoMovimiento);
             consulta.setLong(9, detalle.getIdProducto());
             consulta.setLong(10, idUsuario);
@@ -289,10 +306,12 @@ public class ConteoFisicoDao {
     public static final class DatosAprobacion {
         private final Long idUsuarioRegistrador;
         private final String estado;
+        private final LocalDate fechaConteo;
 
-        private DatosAprobacion(Long idUsuarioRegistrador, String estado) {
+        private DatosAprobacion(Long idUsuarioRegistrador, String estado, LocalDate fechaConteo) {
             this.idUsuarioRegistrador = idUsuarioRegistrador;
             this.estado = estado;
+            this.fechaConteo = fechaConteo;
         }
 
         public Long getIdUsuarioRegistrador() {
@@ -301,6 +320,10 @@ public class ConteoFisicoDao {
 
         public String getEstado() {
             return estado;
+        }
+
+        public LocalDate getFechaConteo() {
+            return fechaConteo;
         }
     }
 }

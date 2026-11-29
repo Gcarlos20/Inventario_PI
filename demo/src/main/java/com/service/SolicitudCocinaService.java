@@ -13,12 +13,18 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
-import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 
 /** Reglas y transacciones para solicitar y despachar insumos de cocina. */
 public class SolicitudCocinaService {
     private static final int ID_TIPO_MOVIMIENTO_SALIDA = 2;
+    private static final ZoneId ZONA_COLOMBIA = ZoneId.of("America/Bogota");
+    private static final DateTimeFormatter HORA_LOCAL =
+            DateTimeFormatter.ofPattern("hh:mm a", Locale.forLanguageTag("es-CO"));
     private final SolicitudCocinaDao solicitudDao = new SolicitudCocinaDao();
     private final DetalleSolicitudCocinaDao detalleDao = new DetalleSolicitudCocinaDao();
     private final ProductoDAO productoDao = new ProductoDAO();
@@ -138,8 +144,10 @@ public class SolicitudCocinaService {
             consulta.setInt(3, stockAnterior);
             consulta.setInt(4, stockNuevo);
             consulta.setString(5, "Solicitud de cocina");
-            consulta.setTimestamp(6, Timestamp.valueOf(LocalDateTime.now()));
-            consulta.setString(7, "Solicitud de cocina #" + idSolicitud);
+            ZonedDateTime fechaHoraRegistro = ZonedDateTime.now(ZONA_COLOMBIA);
+            consulta.setTimestamp(6, Timestamp.valueOf(fechaHoraRegistro.toLocalDateTime()));
+            consulta.setString(7, "Solicitud de cocina #" + idSolicitud
+                    + " | Hora: " + HORA_LOCAL.format(fechaHoraRegistro));
             consulta.setInt(8, ID_TIPO_MOVIMIENTO_SALIDA);
             consulta.setInt(9, detalle.getIdProducto());
             consulta.setInt(10, idUsuario);
