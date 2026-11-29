@@ -10,7 +10,11 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.sql.SQLException;
@@ -31,6 +35,11 @@ import javax.swing.JSplitPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.SwingWorker;
+import javax.swing.SwingConstants;
+import javax.swing.JComponent;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 
 /** Captura solicitudes de cocina y permite despachar/rechazar solicitudes pendientes. */
@@ -49,8 +58,15 @@ public class SolicitudCocinaPanel extends JPanel {
     private final SolicitudCocinaService servicio = new SolicitudCocinaService();
     private final ProductoService productosService = new ProductoService();
     private final JComboBox<Producto> productos = new JComboBox<>();
+    private final JTextField busquedaProducto = new CampoBusqueda("Buscar producto (ej. kr)...");
+    private final JComboBox<String> motivoCocina = new JComboBox<>(new String[]{
+        "Preparación de servicio diario",
+        "Preparación de salsas y aderezos",
+        "Reposición de línea / Turno noche",
+        "Evento / Reserva especial",
+        "Pruebas de menú / Degustación"
+    });
     private final JTextField cantidad = new JTextField("1", 5);
-    private final JTextField observacion = new JTextField();
     private final JLabel mensaje = new JLabel("Cargando productos y solicitudes…");
     private final DefaultTableModel modeloBorrador = modelo("Código", "Producto", "Cantidad");
     private final DefaultTableModel modeloSolicitudes = modelo("ID", "Fecha", "Solicitante", "Estado", "Nota");
@@ -59,6 +75,7 @@ public class SolicitudCocinaPanel extends JPanel {
     private final JTable tablaSolicitudes = new JTable(modeloSolicitudes);
     private final JTable tablaDetalles = new JTable(modeloDetalles);
     private final List<DetalleSolicitudCocina> borrador = new ArrayList<>();
+    private final List<Producto> productosDisponibles = new ArrayList<>();
     private final JButton quitar = boton("Quitar seleccionado", new Color(153, 53, 65));
     private final JButton entregar = boton("Entregar disponible", new Color(34, 197, 142));
     private final JButton rechazar = boton("Rechazar", new Color(153, 53, 65));
@@ -66,6 +83,8 @@ public class SolicitudCocinaPanel extends JPanel {
     private int filaSeleccionadaAnterior = -1;
     private int filaBorradorSeleccionadaAnterior = -1;
     private int solicitudDetalle;
+    private int busquedaProductosActual;
+    private SwingWorker<List<Producto>, Void> busquedaProductos;
 
     public SolicitudCocinaPanel(Usuario usuario, Runnable refrescarInventario) {
         this(usuario, refrescarInventario, true, true, false);
@@ -112,10 +131,21 @@ public class SolicitudCocinaPanel extends JPanel {
         acciones.add(fila, BorderLayout.NORTH);
         JPanel nota = new JPanel(new BorderLayout(8, 0));
         nota.setOpaque(false);
-        observacion.setToolTipText("Motivo o turno de cocina");
-        estilizarCampo(observacion);
+        JPanel controlesSecundarios = new JPanel(new GridLayout(1, 2, 10, 0));
+        controlesSecundarios.setOpaque(false);
+        busquedaProducto.setToolTipText("Buscar por código o nombre sin tildes");
+        estilizarCampo(busquedaProducto);
+        motivoCocina.setEditable(true);
+        motivoCocina.setSelectedIndex(0);
+        motivoCocina.setToolTipText("Motivo o turno de cocina");
+        estilizarCampo(motivoCocina);
+        if (motivoCocina.getEditor().getEditorComponent() instanceof JComponent) {
+            estilizarCampo((JComponent) motivoCocina.getEditor().getEditorComponent());
+        }
+        controlesSecundarios.add(busquedaProducto);
+        controlesSecundarios.add(motivoCocina);
         quitar.addActionListener(e -> quitarSeleccion());
-        nota.add(observacion, BorderLayout.CENTER);
+        nota.add(controlesSecundarios, BorderLayout.CENTER);
         nota.add(quitar, BorderLayout.EAST);
         acciones.add(nota, BorderLayout.CENTER);
         nueva.add(acciones, BorderLayout.NORTH);
@@ -131,6 +161,7 @@ public class SolicitudCocinaPanel extends JPanel {
 
         JPanel solicitudes = tarjeta("Solicitudes registradas");
         solicitudes.add(estilizarTabla(tablaSolicitudes), BorderLayout.CENTER);
+        tablaSolicitudes.getColumnModel().getColumn(3).setCellRenderer(new RenderizadorEstadoSolicitud());
         JPanel accionesSolicitud = new JPanel(new GridLayout(1, puedeGestionar ? 3 : 1, 8, 0));
         accionesSolicitud.setOpaque(false);
         JButton actualizar = boton("Actualizar", new Color(59, 130, 246));
@@ -164,8 +195,7 @@ public class SolicitudCocinaPanel extends JPanel {
         tablaSolicitudes.getSelectionModel().addListSelectionListener(e -> {
             if (e.getValueIsAdjusting()) return;
             boolean seleccionada = tablaSolicitudes.getSelectedRow() >= 0;
-            entregar.setEnabled(seleccionada);
-            rechazar.setEnabled(seleccionada);
+            actualizarBotonesAccion();
             if (seleccionada) {
                 cargarDetalleSeleccionado();
             } else {
@@ -205,16 +235,87 @@ public class SolicitudCocinaPanel extends JPanel {
         entregar.setEnabled(false);
         rechazar.setEnabled(false);
         quitar.setEnabled(false);
+        configurarBusquedaProductos();
     }
 
     private void cargarProductos() {
         new SwingWorker<List<Producto>, Void>() {
             @Override protected List<Producto> doInBackground() throws Exception { return productosService.listarTodos(); }
             @Override protected void done() {
-                try { for (Producto p : get()) if ("Disponible".equalsIgnoreCase(p.getEstado())) productos.addItem(p); }
+                try {
+                    productosDisponibles.clear();
+                    for (Producto producto : get()) {
+                        if ("Disponible".equalsIgnoreCase(producto.getEstado())) {
+                            productosDisponibles.add(producto);
+                        }
+                    }
+                    if (busquedaProducto.getText().trim().isEmpty()) {
+                        mostrarProductos(productosDisponibles);
+                    } else {
+                        filtrarProductos();
+                    }
+                }
                 catch (Exception error) { mostrarError("No se pudieron cargar los productos", error); }
             }
         }.execute();
+    }
+
+    private void configurarBusquedaProductos() {
+        busquedaProducto.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent evento) { filtrarProductos(); }
+            @Override public void removeUpdate(DocumentEvent evento) { filtrarProductos(); }
+            @Override public void changedUpdate(DocumentEvent evento) { filtrarProductos(); }
+        });
+    }
+
+    private void filtrarProductos() {
+        String termino = busquedaProducto.getText().trim();
+        int solicitudActual = ++busquedaProductosActual;
+        if (busquedaProductos != null) busquedaProductos.cancel(true);
+        if (termino.isEmpty()) {
+            mostrarProductos(productosDisponibles);
+            return;
+        }
+
+        SwingWorker<List<Producto>, Void> busqueda = new SwingWorker<List<Producto>, Void>() {
+            @Override protected List<Producto> doInBackground() throws Exception {
+                List<Producto> encontrados = productosService.buscarPorCodigoONombre(termino);
+                List<Producto> disponibles = new ArrayList<>();
+                for (Producto producto : encontrados) {
+                    if ("Disponible".equalsIgnoreCase(producto.getEstado())) disponibles.add(producto);
+                }
+                return disponibles;
+            }
+
+            @Override protected void done() {
+                if (solicitudActual != busquedaProductosActual) return;
+                try {
+                    mostrarProductos(get());
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    mostrarError("Se interrumpió la búsqueda de productos", error);
+                } catch (ExecutionException error) {
+                    mostrarError("No se pudieron buscar productos", error);
+                }
+            }
+        };
+        busquedaProductos = busqueda;
+        busqueda.execute();
+    }
+
+    private void mostrarProductos(List<Producto> resultados) {
+        Producto seleccionado = (Producto) productos.getSelectedItem();
+        int idSeleccionado = seleccionado == null ? -1 : seleccionado.getIdProducto();
+        productos.removeAllItems();
+        for (Producto producto : resultados) productos.addItem(producto);
+        if (idSeleccionado > 0) {
+            for (int indice = 0; indice < productos.getItemCount(); indice++) {
+                if (productos.getItemAt(indice).getIdProducto() == idSeleccionado) {
+                    productos.setSelectedIndex(indice);
+                    break;
+                }
+            }
+        }
     }
 
     private void agregarProducto() {
@@ -249,7 +350,7 @@ public class SolicitudCocinaPanel extends JPanel {
         if (guardando) return;
         SolicitudCocina solicitud = new SolicitudCocina();
         solicitud.setIdUsuario(usuario.getIdUsuario());
-        solicitud.setObservacion(observacion.getText().trim());
+        solicitud.setObservacion(motivoCocina.getEditor().getItem().toString().trim());
         solicitud.setDetalles(new ArrayList<>(borrador));
         if (solicitud.getDetalles().isEmpty()) { JOptionPane.showMessageDialog(this, "Agrega al menos un producto.", "Solicitud incompleta", JOptionPane.WARNING_MESSAGE); return; }
         guardando = true;
@@ -260,7 +361,7 @@ public class SolicitudCocinaPanel extends JPanel {
                 guardando = false;
                 try {
                     int id = get();
-                    borrador.clear(); observacion.setText(""); refrescarBorrador();
+                    borrador.clear(); motivoCocina.setSelectedIndex(0); refrescarBorrador();
                     mensaje.setText("Solicitud #" + id + " enviada");
                     recargarSolicitudes();
                 } catch (Exception error) { mensaje.setText("No se pudo guardar"); mostrarError("No se pudo crear la solicitud", error); }
@@ -338,6 +439,23 @@ public class SolicitudCocinaPanel extends JPanel {
         return (int) modeloSolicitudes.getValueAt(tablaSolicitudes.convertRowIndexToModel(fila), 0);
     }
 
+    private void actualizarBotonesAccion() {
+        int filaVista = tablaSolicitudes.getSelectedRow();
+        boolean habilitada = false;
+        if (puedeGestionar && filaVista >= 0) {
+            int fila = tablaSolicitudes.convertRowIndexToModel(filaVista);
+            String estadoSolicitud = String.valueOf(modeloSolicitudes.getValueAt(fila, 3));
+            habilitada = estadoPermiteAcciones(estadoSolicitud);
+        }
+        entregar.setEnabled(habilitada);
+        rechazar.setEnabled(habilitada);
+    }
+
+    static boolean estadoPermiteAcciones(String estadoSolicitud) {
+        return "Pendiente".equalsIgnoreCase(estadoSolicitud)
+                || "Parcial".equalsIgnoreCase(estadoSolicitud);
+    }
+
     private void ocultarId() { if (tablaSolicitudes.getColumnModel().getColumnCount() > 0) tablaSolicitudes.getColumnModel().getColumn(0).setMinWidth(0); if (tablaSolicitudes.getColumnModel().getColumnCount() > 0) tablaSolicitudes.getColumnModel().getColumn(0).setMaxWidth(0); }
     private void refrescarBorrador() { filaBorradorSeleccionadaAnterior = -1; modeloBorrador.setRowCount(0); for (DetalleSolicitudCocina d : borrador) modeloBorrador.addRow(new Object[]{d.getCodigoProducto(), d.getNombreProducto(), d.getCantidadSolicitada()}); }
     private DefaultTableModel modelo(String... columnas) { return new DefaultTableModel(columnas, 0) { @Override public boolean isCellEditable(int fila, int columna) { return false; } }; }
@@ -347,5 +465,49 @@ public class SolicitudCocinaPanel extends JPanel {
     private JButton boton(String texto, Color fondo) { JButton boton = new JButton(texto); boton.setForeground(Color.WHITE); boton.setBackground(fondo); boton.setFocusPainted(false); return boton; }
     private void avisar(String texto) { JOptionPane.showMessageDialog(this, texto, "Solicitudes de cocina", JOptionPane.INFORMATION_MESSAGE); }
     private void mostrarError(String texto, Exception error) { Throwable causa = error instanceof ExecutionException && error.getCause() != null ? error.getCause() : error; String detalle = causa instanceof SQLException || causa instanceof RuntimeException ? causa.getMessage() : "Revisa la conexión a la base de datos."; JOptionPane.showMessageDialog(this, texto + ":\n" + detalle, "Error", JOptionPane.ERROR_MESSAGE); }
+
+    private static final class CampoBusqueda extends JTextField {
+        private final String textoGuia;
+
+        private CampoBusqueda(String textoGuia) {
+            this.textoGuia = textoGuia;
+        }
+
+        @Override
+        protected void paintComponent(Graphics grafico) {
+            super.paintComponent(grafico);
+            if (hasFocus() || !getText().isEmpty()) return;
+            Graphics2D copia = (Graphics2D) grafico.create();
+            copia.setColor(SUAVE);
+            FontMetrics metricas = copia.getFontMetrics(getFont());
+            Insets insets = getInsets();
+            int x = insets.left + 2;
+            int y = (getHeight() - metricas.getHeight()) / 2 + metricas.getAscent();
+            copia.drawString(textoGuia, x, y);
+            copia.dispose();
+        }
+    }
+
+    static final class RenderizadorEstadoSolicitud extends DefaultTableCellRenderer {
+        @Override
+        public java.awt.Component getTableCellRendererComponent(JTable tabla, Object valor,
+                boolean seleccionado, boolean tieneFoco, int fila, int columna) {
+            JLabel etiqueta = (JLabel) super.getTableCellRendererComponent(
+                    tabla, valor, seleccionado, tieneFoco, fila, columna);
+            String estadoSolicitud = valor == null ? "" : valor.toString();
+            if ("Entregada".equalsIgnoreCase(estadoSolicitud)) {
+                etiqueta.setForeground(new Color(74, 222, 128));
+            } else if ("Pendiente".equalsIgnoreCase(estadoSolicitud)) {
+                etiqueta.setForeground(new Color(251, 191, 36));
+            } else if ("Rechazada".equalsIgnoreCase(estadoSolicitud)) {
+                etiqueta.setForeground(new Color(248, 113, 113));
+            } else {
+                etiqueta.setForeground(TEXTO);
+            }
+            etiqueta.setHorizontalAlignment(SwingConstants.CENTER);
+            return etiqueta;
+        }
+    }
+
     @FunctionalInterface private interface AccionBaseDatos { String ejecutar() throws Exception; }
 }

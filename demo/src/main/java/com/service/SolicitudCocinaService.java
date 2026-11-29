@@ -87,8 +87,8 @@ public class SolicitudCocinaService {
                     int entregado = Math.min(restante, detalle.getStockActual());
                     if (entregado > 0) {
                         int stockNuevo = detalle.getStockActual() - entregado;
-                        List<LoteDao.ConsumoLote> lotesConsumidos = loteDao.descontarFIFO(
-                                conexion, detalle.getIdProducto(), entregado);
+                        List<LoteDao.ConsumoLote> lotesConsumidos = loteDao.descontarFEFO(
+                                conexion, detalle.getIdProducto(), entregado, "Agotado");
                         productoDao.actualizarStock(conexion, detalle.getIdProducto(), stockNuevo);
                         detalleDao.actualizarEntrega(conexion, detalle.getIdDetalle(), entregado);
                         int stockRestante = detalle.getStockActual();
@@ -146,8 +146,8 @@ public class SolicitudCocinaService {
             consulta.setString(5, "Solicitud de cocina");
             ZonedDateTime fechaHoraRegistro = ZonedDateTime.now(ZONA_COLOMBIA);
             consulta.setTimestamp(6, Timestamp.valueOf(fechaHoraRegistro.toLocalDateTime()));
-            consulta.setString(7, "Solicitud de cocina #" + idSolicitud
-                    + " | Hora: " + HORA_LOCAL.format(fechaHoraRegistro));
+            consulta.setString(7, observacionMovimiento(
+                    idSolicitud, idLote, cantidad, fechaHoraRegistro));
             consulta.setInt(8, ID_TIPO_MOVIMIENTO_SALIDA);
             consulta.setInt(9, detalle.getIdProducto());
             consulta.setInt(10, idUsuario);
@@ -155,6 +155,14 @@ public class SolicitudCocinaService {
             else consulta.setNull(11, Types.INTEGER);
             if (consulta.executeUpdate() != 1) throw new SQLException("No se pudo registrar la salida de inventario.");
         }
+    }
+
+    static String observacionMovimiento(int idSolicitud, int idLote, int cantidad,
+                                        ZonedDateTime fechaHoraRegistro) {
+        String loteAfectado = idLote > 0 ? "Lote #" + idLote : "Sin lote asignado";
+        String horaLocal = HORA_LOCAL.format(fechaHoraRegistro.withZoneSameInstant(ZONA_COLOMBIA));
+        return "Solicitud de cocina #" + idSolicitud + " | " + loteAfectado
+                + " | Cantidad: " + cantidad + " | Hora: " + horaLocal;
     }
 
     private void validar(SolicitudCocina solicitud) {
