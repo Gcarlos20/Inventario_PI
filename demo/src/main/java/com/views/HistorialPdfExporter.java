@@ -25,7 +25,9 @@ final class HistorialPdfExporter {
     private static final float MARGEN = 34f;
     private static final float ALTO_FILA = 24f;
     private static final float TAMANO_TEXTO = 7.2f;
-    private static final float[] PESOS_COLUMNAS = {1.2f, 0.9f, 0.8f, 1.7f, 0.65f, 0.9f, 0.9f, 1.8f, 1.2f};
+    private static final float[] PESOS_COLUMNAS = {
+        1.2f, 0.9f, 0.8f, 1.7f, 0.65f, 0.9f, 0.9f, 1.8f, 1.2f, 0.75f, 1.0f, 1.05f, 1.05f
+    };
 
     private HistorialPdfExporter() { }
 

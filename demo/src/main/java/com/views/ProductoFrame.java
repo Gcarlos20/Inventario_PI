@@ -15,10 +15,12 @@ public class ProductoFrame extends AbstractCrudFrame<Producto> {
     private final ProductoService productoService = new ProductoService();
     private final JTextField codigoField = new JTextField();
     private final JTextField precioField = new JTextField();
-    private final JTextField stockField = new JTextField();
+    private final JTextField stockField = new JTextField("0");
     private final JTextField descripcionField = new JTextField();
     private final JComboBox<String> estadoCombo =
             new JComboBox<>(new String[]{"Disponible", "Poco stock", "Agotado"});
+    private final JComboBox<String> tipoPermanenciaCombo =
+            new JComboBox<>(new String[]{Producto.IMPERECEDERO, Producto.PERECEDERO});
     private final JTextField stockMinimoField = new JTextField();
 
     public ProductoFrame() {
@@ -27,9 +29,10 @@ public class ProductoFrame extends AbstractCrudFrame<Producto> {
 
     public ProductoFrame(Runnable cerrarSesion) {
         super("Catálogo de inventario", new String[]{
-                "ID", "Código", "Nombre del producto", "Precio", "Stock actual", "Estado", "Stock mínimo"
+                "ID", "Código", "Nombre del producto", "Precio", "Stock actual", "Estado", "Stock mínimo", "Permanencia"
         }, cerrarSesion);
-        configurarAnchosColumnas(45, 85, 190, 80, 95, 105, 100);
+        configurarAnchosColumnas(45, 85, 190, 80, 95, 105, 100, 120);
+        stockField.setEditable(false);
         iniciarInterfaz();
     }
 
@@ -44,12 +47,14 @@ public class ProductoFrame extends AbstractCrudFrame<Producto> {
         panel.add(descripcionField);
         panel.add(new JLabel("Precio:"));
         panel.add(precioField);
-        panel.add(new JLabel("Stock:"));
+        panel.add(new JLabel("Stock actual (se actualiza con compras):"));
         panel.add(stockField);
         panel.add(new JLabel("Estado:"));
         panel.add(estadoCombo);
         panel.add(new JLabel("Stock mínimo:"));
         panel.add(stockMinimoField);
+        panel.add(new JLabel("Permanencia:"));
+        panel.add(tipoPermanenciaCombo);
         return panel;
     }
 
@@ -67,7 +72,8 @@ public class ProductoFrame extends AbstractCrudFrame<Producto> {
                 producto.getPrecio(),
                 producto.getStockInventario(),
                 producto.getEstado(),
-                producto.getStockMinimo()
+                producto.getStockMinimo(),
+                producto.getTipoPermanencia()
         };
     }
 
@@ -79,13 +85,15 @@ public class ProductoFrame extends AbstractCrudFrame<Producto> {
         stockField.setText(Integer.toString(producto.getStockInventario()));
         seleccionarEstado(producto.getEstado());
         stockMinimoField.setText(Integer.toString(producto.getStockMinimo()));
+        tipoPermanenciaCombo.setSelectedItem(producto.getTipoPermanencia());
     }
 
     @Override
     protected Producto leerFormulario(int id) {
         return productoService.desdeFormulario(id, codigoField.getText(), precioField.getText(),
                 stockField.getText(), descripcionField.getText(),
-                (String) estadoCombo.getSelectedItem(), stockMinimoField.getText());
+                (String) estadoCombo.getSelectedItem(), stockMinimoField.getText(),
+                (String) tipoPermanenciaCombo.getSelectedItem());
     }
 
     // Bloque de selección que mantiene visible el estado guardado, incluso si es un valor antiguo.
@@ -128,10 +136,11 @@ public class ProductoFrame extends AbstractCrudFrame<Producto> {
     protected void limpiarCampos() {
         codigoField.setText("");
         precioField.setText("");
-        stockField.setText("");
+        stockField.setText("0");
         descripcionField.setText("");
         estadoCombo.setSelectedItem("Disponible");
         stockMinimoField.setText("");
+        tipoPermanenciaCombo.setSelectedItem(Producto.IMPERECEDERO);
         codigoField.requestFocusInWindow();
     }
 }

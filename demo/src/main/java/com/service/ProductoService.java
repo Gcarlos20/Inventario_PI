@@ -26,6 +26,10 @@ public class ProductoService {
 
     public int crear(Producto producto) throws SQLException {
         validar(producto);
+        if (producto.getStockInventario() != 0) {
+            throw new IllegalArgumentException(
+                    "El producto inicia con stock cero; registra las existencias mediante una compra para crear su lote.");
+        }
         return productoDao.agregarYObtenerId(producto);
     }
 
@@ -43,6 +47,13 @@ public class ProductoService {
     /** Convierte los campos del formulario y conserva sus validaciones actuales. */
     public Producto desdeFormulario(int id, String codigo, String precio, String stock,
                                     String descripcion, String estado, String stockMinimo) {
+        return desdeFormulario(id, codigo, precio, stock, descripcion, estado, stockMinimo,
+                Producto.IMPERECEDERO);
+    }
+
+    public Producto desdeFormulario(int id, String codigo, String precio, String stock,
+                                    String descripcion, String estado, String stockMinimo,
+                                    String tipoPermanencia) {
         try {
             String codigoLimpio = codigo.trim();
             String nombreLimpio = descripcion.trim();
@@ -50,7 +61,7 @@ public class ProductoService {
             int stockNumero = Integer.parseInt(stock.trim());
             int minimoNumero = Integer.parseInt(stockMinimo.trim());
             Producto producto = new Producto(id, codigoLimpio, precioNumero, stockNumero,
-                    nombreLimpio, estado, minimoNumero);
+                    nombreLimpio, estado, minimoNumero, tipoPermanencia);
             validar(producto);
             return producto;
         } catch (NumberFormatException error) {
@@ -65,6 +76,10 @@ public class ProductoService {
                 || producto.getDescripcion() == null || producto.getDescripcion().isBlank()
                 || producto.getEstado() == null || producto.getEstado().isBlank()) {
             throw new IllegalArgumentException("Completa el código, el nombre y el estado del producto.");
+        }
+        if (!Producto.PERECEDERO.equals(producto.getTipoPermanencia())
+                && !Producto.IMPERECEDERO.equals(producto.getTipoPermanencia())) {
+            throw new IllegalArgumentException("Selecciona si el producto es Perecedero o Imperecedero.");
         }
         if (!Double.isFinite(producto.getPrecio()) || producto.getPrecio() < 0
                 || producto.getStockInventario() < 0 || producto.getStockMinimo() < 0) {
@@ -87,5 +102,9 @@ public class ProductoService {
 
     public void actualizarStock(java.sql.Connection conexion, int idProducto, int stockNuevo) throws SQLException {
         productoDao.actualizarStock(conexion, idProducto, stockNuevo);
+    }
+
+    public String obtenerTipoPermanencia(java.sql.Connection conexion, int idProducto) throws SQLException {
+        return productoDao.obtenerTipoPermanencia(conexion, idProducto);
     }
 }

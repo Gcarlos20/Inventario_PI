@@ -93,6 +93,7 @@ public class ConsultaRegistrosPanel extends JPanel {
         add(encabezado, BorderLayout.NORTH);
         tabla.setFillsViewportHeight(true);
         tabla.setRowHeight(28);
+        tabla.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
         tabla.setBackground(FONDO);
         tabla.setForeground(TEXTO);
         tabla.setGridColor(BORDE);
@@ -101,6 +102,10 @@ public class ConsultaRegistrosPanel extends JPanel {
         tabla.getTableHeader().setBackground(SUPERFICIE);
         tabla.getTableHeader().setForeground(TEXTO);
         tabla.getTableHeader().setFont(tabla.getTableHeader().getFont().deriveFont(Font.BOLD));
+        int[] anchos = {150, 95, 90, 180, 85, 105, 105, 180, 145, 80, 105, 105, 115};
+        for (int i = 0; i < tabla.getColumnModel().getColumnCount(); i++) {
+            tabla.getColumnModel().getColumn(i).setPreferredWidth(anchos[Math.min(i, anchos.length - 1)]);
+        }
         JScrollPane scroll = new JScrollPane(tabla);
         scroll.getViewport().setBackground(FONDO);
         scroll.setBorder(BorderFactory.createLineBorder(BORDE));
@@ -136,10 +141,15 @@ public class ConsultaRegistrosPanel extends JPanel {
     private String movimientosSql() {
         return "SELECT m.\"Fecha_Movimiento\", m.\"Tipo_Movimiento\", p.\"Codigo\", "
                 + "p.\"Descripcion\", m.\"Cantidad\", m.\"Stock_Anterior\", m.\"Stock_Nuevo\", "
-                + "m.\"Motivo\", COALESCE(u.\"Nombre\", '') || ' ' || COALESCE(u.\"Apellido\", '') AS \"Usuario\" "
+                + "m.\"Motivo\", COALESCE(u.\"Nombre\", '') || ' ' || COALESCE(u.\"Apellido\", '') AS \"Usuario\", "
+                + "COALESCE(l.\"Id_Lote\"::text, 'Sin lote') AS \"Lote\", "
+                + "l.\"Fechas_Ingreso\" AS \"Ingreso lote\", "
+                + "l.\"Fecha_Vencimiento\" AS \"Vencimiento\", "
+                + "l.\"Cantidad_Actual\" AS \"Disponible en lote\" "
                 + "FROM public.\"MOVIMIENTOS\" m LEFT JOIN public.\"PRODUCTOS\" p "
                 + "ON p.\"Id_Producto\" = m.\"Id_Producto\" LEFT JOIN public.\"USUARIO\" u "
-                + "ON u.\"Id_Usuario\" = m.\"Id_Usuario\"";
+                + "ON u.\"Id_Usuario\" = m.\"Id_Usuario\" LEFT JOIN public.\"LOTE\" l "
+                + "ON l.\"Id_Lote\" = m.\"Id_Lote\"";
     }
 
     private void cargar() {

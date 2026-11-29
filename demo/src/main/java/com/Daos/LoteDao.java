@@ -17,14 +17,21 @@ public class LoteDao {
     /** Lista los lotes con existencias que todavía pueden descontarse. */
     public List<Lote> listarActivosPorProducto(int idProducto) throws SQLException {
         if (idProducto <= 0) throw new IllegalArgumentException("El ID del producto no es válido.");
+        String vencer = "UPDATE public.\"LOTE\" SET \"Estado\" = 'Vencido' "
+                + "WHERE \"Estado\" = 'Activo' AND \"Cantidad_Actual\" > 0 "
+                + "AND \"Fecha_Vencimiento\" < CURRENT_DATE AND \"Id_producto\" = ?";
         String sql = "SELECT \"Id_Lote\", \"Fechas_Ingreso\", \"Fecha_Vencimiento\", "
                 + "\"Cantidad_Inicial\", \"Cantidad_Actual\", \"Estado\", \"Total\", "
                 + "\"Id_producto\", \"Id_Detalle\" FROM public.\"LOTE\" "
                 + "WHERE \"Id_producto\" = ? AND \"Estado\" = 'Activo' AND \"Cantidad_Actual\" > 0 "
-                + "ORDER BY \"Fecha_Vencimiento\" ASC NULLS LAST, \"Id_Lote\" ASC";
+                + "AND (\"Fecha_Vencimiento\" IS NULL OR \"Fecha_Vencimiento\" >= CURRENT_DATE) "
+                + "ORDER BY \"Fechas_Ingreso\" ASC NULLS LAST, \"Id_Lote\" ASC";
         List<Lote> lotes = new ArrayList<>();
         try (Connection conexion = com.Connection.ConexionDatabase.conectar();
+             PreparedStatement actualizarVencidos = conexion.prepareStatement(vencer);
              PreparedStatement consulta = conexion.prepareStatement(sql)) {
+            actualizarVencidos.setInt(1, idProducto);
+            actualizarVencidos.executeUpdate();
             consulta.setInt(1, idProducto);
             try (ResultSet resultado = consulta.executeQuery()) {
                 while (resultado.next()) lotes.add(mapear(resultado));
@@ -77,13 +84,64 @@ public class LoteDao {
         }
     }
 
+    /** Descuenta una salida lote a lote, en orden FIFO, dentro de la transacción actual. */
+    public List<ConsumoLote> descontarFIFO(Connection conexion, int idProducto, int cantidad)
+            throws SQLException {
+        if (idProducto <= 0 || cantidad <= 0) {
+            throw new IllegalArgumentException("El producto y la cantidad deben ser válidos.");
+        }
+        try (PreparedStatement vencer = conexion.prepareStatement(
+                "UPDATE public.\"LOTE\" SET \"Estado\" = 'Vencido' "
+                        + "WHERE \"Id_producto\" = ? AND \"Estado\" = 'Activo' "
+                        + "AND \"Cantidad_Actual\" > 0 AND \"Fecha_Vencimiento\" < CURRENT_DATE")) {
+            vencer.setInt(1, idProducto);
+            vencer.executeUpdate();
+        }
+
+        String sql = "SELECT \"Id_Lote\", \"Cantidad_Actual\" FROM public.\"LOTE\" "
+                + "WHERE \"Id_producto\" = ? AND \"Estado\" = 'Activo' AND \"Cantidad_Actual\" > 0 "
+                + "AND (\"Fecha_Vencimiento\" IS NULL OR \"Fecha_Vencimiento\" >= CURRENT_DATE) "
+                + "ORDER BY \"Fechas_Ingreso\" ASC NULLS LAST, \"Id_Lote\" ASC FOR UPDATE";
+        List<ConsumoLote> consumos = new ArrayList<>();
+        int restante = cantidad;
+        try (PreparedStatement consulta = conexion.prepareStatement(sql)) {
+            consulta.setInt(1, idProducto);
+            try (ResultSet resultado = consulta.executeQuery()) {
+                while (resultado.next() && restante > 0) {
+                    int idLote = resultado.getInt("Id_Lote");
+                    int disponible = resultado.getInt("Cantidad_Actual");
+                    int descontar = Math.min(disponible, restante);
+                    descontarCantidad(conexion, idLote, descontar, "Agotado");
+                    consumos.add(new ConsumoLote(idLote, descontar));
+                    restante -= descontar;
+                }
+            }
+        }
+        // Los saldos anteriores a la trazabilidad completa se registran como stock general.
+        if (restante > 0) consumos.add(new ConsumoLote(0, restante));
+        return consumos;
+    }
+
+    public static final class ConsumoLote {
+        private final int idLote;
+        private final int cantidad;
+
+        private ConsumoLote(int idLote, int cantidad) {
+            this.idLote = idLote;
+            this.cantidad = cantidad;
+        }
+
+        public int getIdLote() { return idLote; }
+        public int getCantidad() { return cantidad; }
+    }
+
     /** Inserta un lote ligado al detalle y producto usando la conexión del llamador. */
-    public void insertar(Connection conexion, Lote lote, DetalleCompra detalle,
+    public int insertar(Connection conexion, Lote lote, DetalleCompra detalle,
                          int idDetalle) throws SQLException {
         String sql = "INSERT INTO public.\"LOTE\" "
                 + "(\"Fechas_Ingreso\", \"Fecha_Vencimiento\", \"Cantidad_Inicial\", "
                 + "\"Cantidad_Actual\", \"Estado\", \"Total\", \"Id_producto\", \"Id_Detalle\") "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING \"Id_Lote\"";
 
         try (PreparedStatement consulta = conexion.prepareStatement(sql)) {
             LocalDate fechaIngreso = lote.getFechasIngreso() != null
@@ -104,8 +162,9 @@ public class LoteDao {
             consulta.setInt(7, detalle.getIdProducto());
             consulta.setInt(8, idDetalle);
 
-            if (consulta.executeUpdate() != 1) {
-                throw new SQLException("No se pudo registrar el lote de la compra.");
+            try (ResultSet resultado = consulta.executeQuery()) {
+                if (!resultado.next()) throw new SQLException("No se pudo registrar el lote de la compra.");
+                return resultado.getInt("Id_Lote");
             }
         }
     }

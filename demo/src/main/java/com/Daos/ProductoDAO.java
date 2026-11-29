@@ -18,7 +18,7 @@ public class ProductoDAO {
     // Se usa una sola lista de columnas para mantener iguales todas las lecturas del catálogo.
     private static final String COLUMNAS =
             "\"Id_Producto\", \"Codigo\", \"Precio\", \"Stock_Inventario\", "
-                    + "\"Descripcion\", \"Estado\", \"Stock_Minimo\"";
+                    + "\"Descripcion\", \"Estado\", \"Stock_Minimo\", \"Tipo_Permanencia\"";
 
     private final ConnectionProvider connectionProvider;
 
@@ -90,7 +90,7 @@ public class ProductoDAO {
     public int agregarYObtenerId(Producto producto) throws SQLException {
         // Envía los datos del producto (IN) y recibe el ID creado (OUT).
         String sql = "{ call public.insertar_producto(CAST(? AS text), ?, ?, "
-                + "CAST(? AS text), CAST(? AS text), ?, ?) }";
+                + "CAST(? AS text), CAST(? AS text), ?, CAST(? AS text), ?) }";
 
         try (Connection conexion = obtenerConexion();
              CallableStatement llamada = conexion.prepareCall(sql)) {
@@ -100,9 +100,10 @@ public class ProductoDAO {
             llamada.setString(4, producto.getDescripcion());
             llamada.setString(5, producto.getEstado());
             llamada.setInt(6, producto.getStockMinimo());
-            llamada.registerOutParameter(7, Types.INTEGER);
+            llamada.setString(7, producto.getTipoPermanencia());
+            llamada.registerOutParameter(8, Types.INTEGER);
             llamada.execute();
-            int id = llamada.getInt(7);
+            int id = llamada.getInt(8);
             if (llamada.wasNull()) {
                 throw new SQLException("La base de datos no devolvió el ID del producto creado.");
             }
@@ -119,7 +120,7 @@ public class ProductoDAO {
     public boolean actualizar(Producto producto) throws SQLException {
         // Envía el ID y los campos nuevos (IN); recibe si se actualizó (OUT).
         String sql = "{ call public.actualizar_producto(?, CAST(? AS text), ?, ?, "
-                + "CAST(? AS text), CAST(? AS text), ?, ?) }";
+                + "CAST(? AS text), CAST(? AS text), ?, CAST(? AS text), ?) }";
 
         try (Connection conexion = obtenerConexion();
              CallableStatement llamada = conexion.prepareCall(sql)) {
@@ -130,9 +131,10 @@ public class ProductoDAO {
             llamada.setString(5, producto.getDescripcion());
             llamada.setString(6, producto.getEstado());
             llamada.setInt(7, producto.getStockMinimo());
-            llamada.registerOutParameter(8, Types.BOOLEAN);
+            llamada.setString(8, producto.getTipoPermanencia());
+            llamada.registerOutParameter(9, Types.BOOLEAN);
             llamada.execute();
-            return llamada.getBoolean(8);
+            return llamada.getBoolean(9);
         }
     }
 
@@ -203,6 +205,17 @@ public class ProductoDAO {
         }
     }
 
+    public String obtenerTipoPermanencia(Connection conexion, int idProducto) throws SQLException {
+        String sql = "SELECT \"Tipo_Permanencia\" FROM public.\"PRODUCTOS\" WHERE \"Id_Producto\" = ?";
+        try (PreparedStatement consulta = conexion.prepareStatement(sql)) {
+            consulta.setInt(1, idProducto);
+            try (ResultSet resultado = consulta.executeQuery()) {
+                if (!resultado.next()) throw new SQLException("No existe el producto con ID " + idProducto + ".");
+                return resultado.getString("Tipo_Permanencia");
+            }
+        }
+    }
+
     /** Actualiza el stock dentro de la transacción que entrega el llamador. */
     public void actualizarStock(Connection conexion, int idProducto, int stockNuevo)
             throws SQLException {
@@ -230,7 +243,8 @@ public class ProductoDAO {
                 resultados.getInt("Stock_Inventario"),
                 resultados.getString("Descripcion"),
                 resultados.getString("Estado"),
-                resultados.getInt("Stock_Minimo"));
+                resultados.getInt("Stock_Minimo"),
+                resultados.getString("Tipo_Permanencia"));
     }
 }
 

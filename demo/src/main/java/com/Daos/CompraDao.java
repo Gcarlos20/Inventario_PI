@@ -44,13 +44,14 @@ public class CompraDao {
 
     /** Inserta el movimiento de inventario usando la conexión transaccional del servicio. */
     public void insertarMovimiento(Connection conexion, Compra compra, DetalleCompra detalle,
-                                    int idTipoMovimiento, int stockAnterior, int stockNuevo)
+                                    int idTipoMovimiento, int stockAnterior, int stockNuevo,
+                                    int idLote)
             throws SQLException {
         String sql = "INSERT INTO public.\"MOVIMIENTOS\" "
                 + "(\"Tipo_Movimiento\", \"Cantidad\", \"Stock_Anterior\", \"Stock_Nuevo\", "
                 + "\"Motivo\", \"Fecha_Movimiento\", \"Observacion\", "
-                + "\"Id_Tipo_Movimiento\", \"Id_Producto\", \"Id_Usuario\") "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                + "\"Id_Tipo_Movimiento\", \"Id_Producto\", \"Id_Usuario\", \"Id_Lote\") "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
         try (PreparedStatement consulta = conexion.prepareStatement(sql)) {
             consulta.setString(1, "Entrada");
@@ -63,6 +64,7 @@ public class CompraDao {
             consulta.setInt(8, idTipoMovimiento);
             consulta.setInt(9, detalle.getIdProducto());
             consulta.setInt(10, compra.getIdUsuario());
+            consulta.setInt(11, idLote);
 
             if (consulta.executeUpdate() != 1) {
                 throw new SQLException("No se pudo registrar el movimiento de entrada.");

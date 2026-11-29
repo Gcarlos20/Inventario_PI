@@ -457,6 +457,12 @@ public class CompraPanel extends JPanel {
             BigDecimal precio = new BigDecimal(costoUnitario.getText().trim().replace(',', '.'));
             LocalDate vencimiento = leerFechaVencimiento();
             validarCantidadYCosto(unidades, precio);
+            if (Producto.PERECEDERO.equals(producto.getTipoPermanencia()) && vencimiento == null) {
+                throw new IllegalArgumentException("Los productos perecederos requieren fecha de vencimiento.");
+            }
+            if (vencimiento != null && vencimiento.isBefore(LocalDate.now())) {
+                throw new IllegalArgumentException("La fecha de vencimiento no puede estar en el pasado.");
+            }
 
             int filaExistente = buscarLinea(producto.getIdProducto(), vencimiento);
             if (filaExistente >= 0) {

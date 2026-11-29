@@ -2,6 +2,7 @@ package com.service;
 
 import com.Connection.ConexionDatabase;
 import com.Daos.DetalleSolicitudCocinaDao;
+import com.Daos.LoteDao;
 import com.Daos.ProductoDAO;
 import com.Daos.SolicitudCocinaDao;
 import com.model.DetalleSolicitudCocina;
@@ -11,6 +12,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -20,6 +22,7 @@ public class SolicitudCocinaService {
     private final SolicitudCocinaDao solicitudDao = new SolicitudCocinaDao();
     private final DetalleSolicitudCocinaDao detalleDao = new DetalleSolicitudCocinaDao();
     private final ProductoDAO productoDao = new ProductoDAO();
+    private final LoteDao loteDao = new LoteDao();
 
     public List<SolicitudCocina> listar() throws SQLException { return solicitudDao.listar(); }
     public List<SolicitudCocina> listarDeUsuario(int idUsuario) throws SQLException {
@@ -78,9 +81,18 @@ public class SolicitudCocinaService {
                     int entregado = Math.min(restante, detalle.getStockActual());
                     if (entregado > 0) {
                         int stockNuevo = detalle.getStockActual() - entregado;
+                        List<LoteDao.ConsumoLote> lotesConsumidos = loteDao.descontarFIFO(
+                                conexion, detalle.getIdProducto(), entregado);
                         productoDao.actualizarStock(conexion, detalle.getIdProducto(), stockNuevo);
                         detalleDao.actualizarEntrega(conexion, detalle.getIdDetalle(), entregado);
-                        insertarMovimiento(conexion, idSolicitud, idUsuario, detalle, entregado, stockNuevo);
+                        int stockRestante = detalle.getStockActual();
+                        for (LoteDao.ConsumoLote consumo : lotesConsumidos) {
+                            int stockDespuesDelConsumo = stockRestante - consumo.getCantidad();
+                            insertarMovimiento(conexion, idSolicitud, idUsuario, detalle,
+                                    consumo.getCantidad(), stockRestante, stockDespuesDelConsumo,
+                                    consumo.getIdLote());
+                            stockRestante = stockDespuesDelConsumo;
+                        }
                         entregoAlgo = true;
                     }
                     if (entregado < restante) quedaPendiente = true;
@@ -113,16 +125,17 @@ public class SolicitudCocinaService {
     }
 
     private void insertarMovimiento(Connection conexion, int idSolicitud, int idUsuario,
-                                    DetalleSolicitudCocina detalle, int cantidad, int stockNuevo)
+                                    DetalleSolicitudCocina detalle, int cantidad,
+                                    int stockAnterior, int stockNuevo, int idLote)
             throws SQLException {
         String sql = "INSERT INTO public.\"MOVIMIENTOS\" "
                 + "(\"Tipo_Movimiento\", \"Cantidad\", \"Stock_Anterior\", \"Stock_Nuevo\", "
                 + "\"Motivo\", \"Fecha_Movimiento\", \"Observacion\", \"Id_Tipo_Movimiento\", "
-                + "\"Id_Producto\", \"Id_Usuario\") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                + "\"Id_Producto\", \"Id_Usuario\", \"Id_Lote\") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         try (PreparedStatement consulta = conexion.prepareStatement(sql)) {
             consulta.setString(1, "Salida");
             consulta.setInt(2, cantidad);
-            consulta.setInt(3, stockNuevo + cantidad);
+            consulta.setInt(3, stockAnterior);
             consulta.setInt(4, stockNuevo);
             consulta.setString(5, "Solicitud de cocina");
             consulta.setTimestamp(6, Timestamp.valueOf(LocalDateTime.now()));
@@ -130,6 +143,8 @@ public class SolicitudCocinaService {
             consulta.setInt(8, ID_TIPO_MOVIMIENTO_SALIDA);
             consulta.setInt(9, detalle.getIdProducto());
             consulta.setInt(10, idUsuario);
+            if (idLote > 0) consulta.setInt(11, idLote);
+            else consulta.setNull(11, Types.INTEGER);
             if (consulta.executeUpdate() != 1) throw new SQLException("No se pudo registrar la salida de inventario.");
         }
     }

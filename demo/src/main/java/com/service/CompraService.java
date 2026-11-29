@@ -39,6 +39,17 @@ public class CompraService {
 
                     int stockAnterior = productoService.obtenerStockParaActualizar(
                             conexion, detalle.getIdProducto());
+                    String tipoPermanencia = productoService.obtenerTipoPermanencia(
+                            conexion, detalle.getIdProducto());
+                    if (com.model.Producto.PERECEDERO.equals(tipoPermanencia)
+                            && lote.getFechaVencimiento() == null) {
+                        throw new IllegalArgumentException(
+                                "Los productos perecederos requieren fecha de vencimiento.");
+                    }
+                    if (lote.getFechaVencimiento() != null
+                            && lote.getFechaVencimiento().isBefore(java.time.LocalDate.now())) {
+                        throw new IllegalArgumentException("La fecha de vencimiento no puede estar en el pasado.");
+                    }
                     int stockNuevo;
                     try {
                         stockNuevo = Math.addExact(stockAnterior, detalle.getCantidad());
@@ -48,10 +59,10 @@ public class CompraService {
 
                     int idDetalle = detalleDao.insertar(
                             conexion, detalle, idCompra, stockAnterior, stockNuevo);
-                    loteDao.insertar(conexion, lote, detalle, idDetalle);
+                    int idLote = loteDao.insertar(conexion, lote, detalle, idDetalle);
                     productoService.actualizarStock(conexion, detalle.getIdProducto(), stockNuevo);
                     compraDao.insertarMovimiento(conexion, compra, detalle, idTipoMovimiento,
-                            stockAnterior, stockNuevo);
+                            stockAnterior, stockNuevo, idLote);
                 }
                 conexion.commit();
                 return idCompra;

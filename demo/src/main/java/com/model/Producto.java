@@ -1,6 +1,8 @@
 package com.model;
 
 public class Producto {
+    public static final String PERECEDERO = "Perecedero";
+    public static final String IMPERECEDERO = "Imperecedero";
     private int idProducto;
     private String codigo;
     private double precio;
@@ -8,6 +10,7 @@ public class Producto {
     private String descripcion;
     private String estado;
     private int stockMinimo;
+    private String tipoPermanencia = IMPERECEDERO;
 
     public Producto() {
     }
@@ -21,6 +24,12 @@ public class Producto {
         this.descripcion = descripcion;
         this.estado = estado;
         this.stockMinimo = stockMinimo;
+    }
+
+    public Producto(int idProducto, String codigo, double precio, int stockInventario,
+                    String descripcion, String estado, int stockMinimo, String tipoPermanencia) {
+        this(idProducto, codigo, precio, stockInventario, descripcion, estado, stockMinimo);
+        this.tipoPermanencia = tipoPermanencia;
     }
 
     public int getIdProducto() {
@@ -78,4 +87,8 @@ public class Producto {
     public void setStockMinimo(int stockMinimo) {
         this.stockMinimo = stockMinimo;
     }
+
+    public String getTipoPermanencia() { return tipoPermanencia; }
+
+    public void setTipoPermanencia(String tipoPermanencia) { this.tipoPermanencia = tipoPermanencia; }
 }

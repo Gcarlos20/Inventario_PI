@@ -59,7 +59,7 @@ public class ProductoPanel extends JPanel {
     private final boolean puedeEliminar;
 
     private final DefaultTableModel modelo = new DefaultTableModel(
-            new String[]{"ID", "Código", "Nombre del producto", "Precio", "Stock actual", "Estado", "Stock mínimo"}, 0) {
+            new String[]{"ID", "Código", "Nombre del producto", "Precio", "Stock actual", "Estado", "Stock mínimo", "Permanencia"}, 0) {
         @Override
         public boolean isCellEditable(int fila, int columna) {
             return false;
@@ -71,10 +71,12 @@ public class ProductoPanel extends JPanel {
     private final JTextField busqueda = new JTextField();
     private final JTextField codigo = new JTextField();
     private final JTextField precio = new JTextField();
-    private final JTextField stock = new JTextField();
+    private final JTextField stock = new JTextField("0");
     private final JTextField nombreProducto = new JTextField();
     private final JComboBox<String> estado =
             new JComboBox<>(new String[]{"Disponible", "Poco stock", "Agotado"});
+    private final JComboBox<String> tipoPermanencia =
+            new JComboBox<>(new String[]{Producto.IMPERECEDERO, Producto.PERECEDERO});
     private final JTextField minimo = new JTextField();
     private final JLabel estadoVista = new JLabel("Preparando catálogo…");
 
@@ -169,9 +171,10 @@ public class ProductoPanel extends JPanel {
         agregarCampo(formulario, 0, "Código del producto", codigo);
         agregarCampo(formulario, 1, "Nombre del producto", nombreProducto);
         agregarCampo(formulario, 2, "Precio", precio);
-        agregarCampo(formulario, 3, "Stock actual", stock);
+        agregarCampo(formulario, 3, "Stock actual (se actualiza con compras)", stock);
         agregarCampo(formulario, 4, "Estado", estado);
         agregarCampo(formulario, 5, "Stock mínimo", minimo);
+        agregarCampo(formulario, 6, "Permanencia", tipoPermanencia);
         editor.add(formulario, BorderLayout.CENTER);
 
         JPanel acciones = new JPanel(new GridBagLayout());
@@ -252,7 +255,7 @@ public class ProductoPanel extends JPanel {
         cabecera.setFont(cabecera.getFont().deriveFont(Font.BOLD, 12f));
         cabecera.setPreferredSize(new Dimension(0, 36));
 
-        int[] anchosColumnas = {52, 110, 205, 90, 100, 105, 100};
+        int[] anchosColumnas = {52, 110, 205, 90, 100, 105, 100, 120};
         for (int i = 0; i < anchosColumnas.length; i++) {
             tabla.getColumnModel().getColumn(i).setPreferredWidth(anchosColumnas[i]);
         }
@@ -277,6 +280,7 @@ public class ProductoPanel extends JPanel {
             stock.setText(String.valueOf(modelo.getValueAt(fila, 4)));
             seleccionarEstado((String) modelo.getValueAt(fila, 5));
             minimo.setText(String.valueOf(modelo.getValueAt(fila, 6)));
+            tipoPermanencia.setSelectedItem(String.valueOf(modelo.getValueAt(fila, 7)));
             estadoVista.setText("Editando el producto interno #" + idSeleccionado);
             actualizarEstadoBotones();
         });
@@ -317,6 +321,7 @@ public class ProductoPanel extends JPanel {
         configurarCampo(nombreProducto);
         configurarCampo(precio);
         configurarCampo(stock);
+        stock.setEditable(false);
         configurarCampo(minimo);
         estado.setBackground(CAMPO);
         estado.setForeground(TEXTO);
@@ -334,6 +339,11 @@ public class ProductoPanel extends JPanel {
             }
         });
         estado.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDE),
+                BorderFactory.createEmptyBorder(5, 7, 5, 7)));
+        tipoPermanencia.setBackground(CAMPO);
+        tipoPermanencia.setForeground(TEXTO);
+        tipoPermanencia.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDE),
                 BorderFactory.createEmptyBorder(5, 7, 5, 7)));
     }
@@ -555,7 +565,7 @@ public class ProductoPanel extends JPanel {
                 producto.getPrecio(), producto.getStockInventario(),
                 ProductoService.calcularEstadoInventario(
                         producto.getStockInventario(), producto.getStockMinimo()),
-                producto.getStockMinimo()};
+                producto.getStockMinimo(), producto.getTipoPermanencia()};
     }
 
     private int buscarFila(int id) {
@@ -568,7 +578,8 @@ public class ProductoPanel extends JPanel {
     /** Recoge los campos; el servicio convierte y valida los datos del producto. */
     private Producto leer(int id) {
         return productoService.desdeFormulario(id, codigo.getText(), precio.getText(), stock.getText(),
-                nombreProducto.getText(), (String) estado.getSelectedItem(), minimo.getText());
+                nombreProducto.getText(), (String) estado.getSelectedItem(), minimo.getText(),
+                (String) tipoPermanencia.getSelectedItem());
     }
 
     /** Mantiene estados antiguos visibles cuando se modifica un registro existente. */
@@ -589,10 +600,11 @@ public class ProductoPanel extends JPanel {
         idSeleccionado = null;
         codigo.setText("");
         precio.setText("");
-        stock.setText("");
+        stock.setText("0");
         nombreProducto.setText("");
         estado.setSelectedItem("Disponible");
         minimo.setText("");
+        tipoPermanencia.setSelectedItem(Producto.IMPERECEDERO);
         actualizarEstadoBotones();
     }
 

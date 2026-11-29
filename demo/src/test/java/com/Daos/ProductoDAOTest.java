@@ -43,7 +43,8 @@ class ProductoDAOTest {
         assertEquals(42, f.dao().agregarYObtenerId(producto("A-1", "Arroz")));
         assertTrue(f.sql.contains("insertar_producto"));
         assertEquals("A-1", f.parametros.get(1));
-        assertEquals(7, f.parametroSalida);
+        assertEquals("Imperecedero", f.parametros.get(7));
+        assertEquals(8, f.parametroSalida);
     }
 
     @Test
@@ -63,7 +64,8 @@ class ProductoDAOTest {
                 "Arroz", "Disponible", 2)));
         assertTrue(f.sql.contains("actualizar_producto"));
         assertEquals(8, f.parametros.get(1));
-        assertEquals(8, f.parametroSalida);
+        assertEquals(Producto.IMPERECEDERO, f.parametros.get(8));
+        assertEquals(9, f.parametroSalida);
     }
 
     @Test
@@ -131,6 +133,7 @@ class ProductoDAOTest {
                     case "Codigo" -> "P-21";
                     case "Descripcion" -> "Arroz";
                     case "Estado" -> "Disponible";
+                    case "Tipo_Permanencia" -> "Imperecedero";
                     default -> null;
                 };
             }
