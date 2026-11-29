@@ -482,7 +482,7 @@ public class MermasPanel extends JPanel {
             return;
         }
         Merma merma = new Merma(lote.getIdLote(), producto.getIdProducto(), unidades,
-                tipo.idTipoMovimiento, nota, fecha);
+                tipo.idTipoMovimiento, nota, fecha, tipo.motivo);
         LineaTemporal linea = new LineaTemporal(
                 merma, producto.getCodigo(), producto.getDescripcion(), lote, tipo, fecha);
         lineas.add(linea);
@@ -533,7 +533,7 @@ public class MermasPanel extends JPanel {
             Merma original = linea.merma;
             mermas.add(new Merma(original.getIdLote(), original.getIdProducto(),
                     original.getCantidad(), original.getIdTipoMovimiento(), justificacion,
-                    original.getFechaMovimiento()));
+                    original.getFechaMovimiento(), original.getMotivo()));
         }
         Producto productoSeleccionado = (Producto) productosEncontrados.getSelectedItem();
         int idProductoRefrescar = mermas.get(0).getIdProducto();
@@ -699,10 +699,10 @@ public class MermasPanel extends JPanel {
     }
 
     private enum TipoBaja {
-        VENCIMIENTO(5, "Vencimiento o caducidad (ID 5)",
-                "Baja de producto por vencimiento o caducidad"),
-        MERMA_DANO(6, "Merma o daño físico (ID 6)",
-                "Ajuste de inventario por merma o daño");
+        VENCIMIENTO(5, "Vencimiento o caducidad", MermaService.MOTIVO_VENCIMIENTO),
+        MERMA_OPERATIVA(6, "Merma operativa / descongelación",
+                MermaService.MOTIVO_MERMA_OPERATIVA),
+        DANO_FISICO(6, "Daño físico o accidente", MermaService.MOTIVO_DANO_FISICO);
 
         private final int idTipoMovimiento;
         private final String etiqueta;

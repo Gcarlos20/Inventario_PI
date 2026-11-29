@@ -154,7 +154,7 @@ public class ReportesPanel extends JPanel {
     private void configurarTabla() {
         tabla.setFillsViewportHeight(true);
         tabla.setRowHeight(29);
-        tabla.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        tabla.setAutoResizeMode(JTable.AUTO_RESIZE_SUBSEQUENT_COLUMNS);
         tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         tabla.setBackground(FONDO);
         tabla.setForeground(TEXTO);
@@ -518,18 +518,18 @@ public class ReportesPanel extends JPanel {
 
         private int anchoColumna(int indice) {
             if (titulo.startsWith("1.")) {
-                int[] anchos = {65, 105, 230, 120, 115, 145};
+                int[] anchos = {65, 105, 320, 120, 115, 145};
                 return anchos[indice];
             }
             if (titulo.startsWith("2.")) {
-                int[] anchos = {105, 250, 230, 130};
+                int[] anchos = {95, 330, 330, 150};
                 return anchos[indice];
             }
             if (titulo.startsWith("3.")) {
-                int[] anchos = {90, 105, 270, 150};
+                int[] anchos = {80, 100, 390, 160};
                 return anchos[indice];
             }
-            int[] anchos = {110, 260, 155, 175};
+            int[] anchos = {100, 390, 155, 180};
             return anchos[indice];
         }
     }

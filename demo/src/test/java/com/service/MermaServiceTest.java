@@ -48,6 +48,17 @@ class MermaServiceTest {
                 MermaService.observacionMovimiento("Sin fecha", "14:35", 0, 1));
     }
 
+    @Test
+    void conservaElMotivoEspecificoSeleccionadoParaElMovimiento() {
+        Merma mermaOperativa = new Merma(1, 1, 1, MermaService.ID_TIPO_MERMA_DANO,
+                "", null, MermaService.MOTIVO_MERMA_OPERATIVA);
+        Merma danoFisico = new Merma(1, 1, 1, MermaService.ID_TIPO_MERMA_DANO,
+                "", null, MermaService.MOTIVO_DANO_FISICO);
+
+        assertEquals("Merma operativa / descongelación", MermaService.motivoPara(mermaOperativa));
+        assertEquals("Baja por daño físico o accidente", MermaService.motivoPara(danoFisico));
+    }
+
     private Merma mermaValida() {
         return new Merma(1, 1, 1, MermaService.ID_TIPO_VENCIMIENTO, "");
     }

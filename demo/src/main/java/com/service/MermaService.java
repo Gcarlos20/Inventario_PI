@@ -31,6 +31,9 @@ public class MermaService {
     public static final int ID_LOTE_AUTOMATICO = -1;
     public static final int ID_TIPO_VENCIMIENTO = 5;
     public static final int ID_TIPO_MERMA_DANO = 6;
+    public static final String MOTIVO_VENCIMIENTO = "Baja por vencimiento o caducidad";
+    public static final String MOTIVO_MERMA_OPERATIVA = "Merma operativa / descongelación";
+    public static final String MOTIVO_DANO_FISICO = "Baja por daño físico o accidente";
 
     private final LoteDao loteDao = new LoteDao();
     private final MermaDao mermaDao = new MermaDao();
@@ -110,7 +113,7 @@ public class MermaService {
         }
 
         int stockNuevo = stockAnterior - merma.getCantidad();
-        String motivo = motivoPara(merma.getIdTipoMovimiento());
+        String motivo = motivoPara(merma);
         String estadoSinExistencias = merma.getIdTipoMovimiento() == ID_TIPO_VENCIMIENTO
                 ? "Vencido" : "Agotado";
         String observacion = observacionMovimiento(merma.getObservacion(), horaRegistro,
@@ -134,7 +137,7 @@ public class MermaService {
                 conexion, merma.getIdProducto(), merma.getCantidad(), estadoSinExistencias);
         productoDao.actualizarStock(conexion, merma.getIdProducto(), stockNuevo);
 
-        String motivo = motivoPara(merma.getIdTipoMovimiento());
+        String motivo = motivoPara(merma);
         int stockRestante = stockAnterior;
         List<DescuentoLote> descuentos = new ArrayList<>();
         for (LoteDao.ConsumoLote consumo : consumos) {
@@ -203,13 +206,28 @@ public class MermaService {
                     && merma.getIdTipoMovimiento() != ID_TIPO_MERMA_DANO) {
                 throw new IllegalArgumentException("El tipo de movimiento debe ser 5 (vencimiento) o 6 (merma o daño).");
             }
+            String motivo = merma.getMotivo();
+            if (motivo != null && !motivo.isBlank()
+                    && !motivoPermitido(merma.getIdTipoMovimiento(), motivo)) {
+                throw new IllegalArgumentException(
+                        "El motivo seleccionado no corresponde al tipo de movimiento.");
+            }
         }
     }
 
-    private String motivoPara(int idTipoMovimiento) {
-        return idTipoMovimiento == ID_TIPO_VENCIMIENTO
+    static String motivoPara(Merma merma) {
+        String motivo = merma.getMotivo();
+        if (motivo != null && !motivo.isBlank()) return motivo;
+        return merma.getIdTipoMovimiento() == ID_TIPO_VENCIMIENTO
                 ? "Baja de producto por vencimiento o caducidad"
                 : "Ajuste de inventario por merma o daño";
+    }
+
+    private boolean motivoPermitido(int idTipoMovimiento, String motivo) {
+        if (idTipoMovimiento == ID_TIPO_VENCIMIENTO) {
+            return MOTIVO_VENCIMIENTO.equals(motivo);
+        }
+        return MOTIVO_MERMA_OPERATIVA.equals(motivo) || MOTIVO_DANO_FISICO.equals(motivo);
     }
 
     private void rollback(Connection conexion, Exception error) {
