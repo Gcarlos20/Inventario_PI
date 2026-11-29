@@ -76,6 +76,7 @@ public class SolicitudCocinaPanel extends JPanel {
     private final JTable tablaDetalles = new JTable(modeloDetalles);
     private final List<DetalleSolicitudCocina> borrador = new ArrayList<>();
     private final List<Producto> productosDisponibles = new ArrayList<>();
+    private final JButton agregar = boton("Agregar producto", new Color(59, 130, 246));
     private final JButton quitar = boton("Quitar seleccionado", new Color(153, 53, 65));
     private final JButton entregar = boton("Entregar disponible", new Color(34, 197, 142));
     private final JButton rechazar = boton("Rechazar", new Color(153, 53, 65));
@@ -123,8 +124,8 @@ public class SolicitudCocinaPanel extends JPanel {
         });
         estilizarCampo(productos);
         estilizarCampo(cantidad);
-        JButton agregar = boton("Agregar producto", new Color(59, 130, 246));
         agregar.addActionListener(e -> agregarProducto());
+        productos.addActionListener(e -> actualizarBotonAgregar());
         fila.add(productos, BorderLayout.CENTER);
         fila.add(cantidad, BorderLayout.WEST);
         fila.add(agregar, BorderLayout.EAST);
@@ -234,6 +235,7 @@ public class SolicitudCocinaPanel extends JPanel {
         });
         entregar.setEnabled(false);
         rechazar.setEnabled(false);
+        agregar.setEnabled(false);
         quitar.setEnabled(false);
         configurarBusquedaProductos();
     }
@@ -244,11 +246,7 @@ public class SolicitudCocinaPanel extends JPanel {
             @Override protected void done() {
                 try {
                     productosDisponibles.clear();
-                    for (Producto producto : get()) {
-                        if ("Disponible".equalsIgnoreCase(producto.getEstado())) {
-                            productosDisponibles.add(producto);
-                        }
-                    }
+                    productosDisponibles.addAll(filtrarProductosConStock(get()));
                     if (busquedaProducto.getText().trim().isEmpty()) {
                         mostrarProductos(productosDisponibles);
                     } else {
@@ -276,21 +274,18 @@ public class SolicitudCocinaPanel extends JPanel {
             mostrarProductos(productosDisponibles);
             return;
         }
+        mostrarProductos(new ArrayList<>(), true);
 
         SwingWorker<List<Producto>, Void> busqueda = new SwingWorker<List<Producto>, Void>() {
             @Override protected List<Producto> doInBackground() throws Exception {
                 List<Producto> encontrados = productosService.buscarPorCodigoONombre(termino);
-                List<Producto> disponibles = new ArrayList<>();
-                for (Producto producto : encontrados) {
-                    if ("Disponible".equalsIgnoreCase(producto.getEstado())) disponibles.add(producto);
-                }
-                return disponibles;
+                return filtrarProductosConStock(encontrados);
             }
 
             @Override protected void done() {
                 if (solicitudActual != busquedaProductosActual) return;
                 try {
-                    mostrarProductos(get());
+                    mostrarProductos(get(), true);
                 } catch (InterruptedException error) {
                     Thread.currentThread().interrupt();
                     mostrarError("Se interrumpió la búsqueda de productos", error);
@@ -304,11 +299,17 @@ public class SolicitudCocinaPanel extends JPanel {
     }
 
     private void mostrarProductos(List<Producto> resultados) {
+        mostrarProductos(resultados, false);
+    }
+
+    private void mostrarProductos(List<Producto> resultados, boolean seleccionarPrimero) {
         Producto seleccionado = (Producto) productos.getSelectedItem();
         int idSeleccionado = seleccionado == null ? -1 : seleccionado.getIdProducto();
         productos.removeAllItems();
         for (Producto producto : resultados) productos.addItem(producto);
-        if (idSeleccionado > 0) {
+        if (seleccionarPrimero && productos.getItemCount() > 0) {
+            productos.setSelectedIndex(0);
+        } else if (idSeleccionado > 0) {
             for (int indice = 0; indice < productos.getItemCount(); indice++) {
                 if (productos.getItemAt(indice).getIdProducto() == idSeleccionado) {
                     productos.setSelectedIndex(indice);
@@ -316,6 +317,20 @@ public class SolicitudCocinaPanel extends JPanel {
                 }
             }
         }
+        actualizarBotonAgregar();
+    }
+
+    static List<Producto> filtrarProductosConStock(List<Producto> candidatos) {
+        List<Producto> disponibles = new ArrayList<>();
+        for (Producto producto : candidatos) {
+            if (producto.getStockInventario() > 0) disponibles.add(producto);
+        }
+        return disponibles;
+    }
+
+    private void actualizarBotonAgregar() {
+        Producto producto = (Producto) productos.getSelectedItem();
+        agregar.setEnabled(producto != null && producto.getStockInventario() > 0);
     }
 
     private void agregarProducto() {

@@ -82,12 +82,13 @@ public class InventarioService {
     public ResumenEstado crearResumenEstado(List<Producto> productos) {
         int unidades = 0;
         int bajoStock = 0;
+        int agotados = 0;
         for (Producto producto : productos) {
-            String estado = obtenerEstadoVisible(producto);
             unidades += producto.getStockInventario();
-            if ("Poco stock".equalsIgnoreCase(estado)) bajoStock++;
+            if (esStockBajo(producto)) bajoStock++;
+            if (producto.getStockInventario() <= 0) agotados++;
         }
-        return new ResumenEstado(productos.size(), unidades, bajoStock);
+        return new ResumenEstado(productos.size(), unidades, bajoStock, agotados);
     }
 
     public static final class Resumen {
@@ -111,12 +112,17 @@ public class InventarioService {
         private final int productos;
         private final int unidades;
         private final int bajoStock;
+        private final int agotados;
 
-        private ResumenEstado(int productos, int unidades, int bajoStock) {
-            this.productos = productos; this.unidades = unidades; this.bajoStock = bajoStock;
+        private ResumenEstado(int productos, int unidades, int bajoStock, int agotados) {
+            this.productos = productos;
+            this.unidades = unidades;
+            this.bajoStock = bajoStock;
+            this.agotados = agotados;
         }
         public int getProductos() { return productos; }
         public int getUnidades() { return unidades; }
         public int getBajoStock() { return bajoStock; }
+        public int getAgotados() { return agotados; }
     }
 }
