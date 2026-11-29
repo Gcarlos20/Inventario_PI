@@ -51,7 +51,7 @@ public class DetalleSolicitudCocinaDao {
 
     public List<DetalleSolicitudCocina> bloquearPendientes(Connection conexion, int idSolicitud) throws SQLException {
         String sql = "SELECT d.\"Id_Detalle\", d.\"Id_Producto\", d.\"Cantidad_Solicitada\", "
-                + "d.\"Cantidad_Entregada\", p.\"Stock_Inventario\" "
+                + "d.\"Cantidad_Entregada\", p.\"Stock_Inventario\", p.\"Descripcion\" "
                 + "FROM public.\"DETALLE_SOLICITUD_COCINA\" d "
                 + "JOIN public.\"PRODUCTOS\" p ON p.\"Id_Producto\" = d.\"Id_Producto\" "
                 + "WHERE d.\"id_solicitud_cocina\" = ? ORDER BY d.\"Id_Detalle\" FOR UPDATE OF d, p";
@@ -66,6 +66,7 @@ public class DetalleSolicitudCocinaDao {
                     detalle.setCantidadSolicitada(resultado.getInt("Cantidad_Solicitada"));
                     detalle.setCantidadEntregada(resultado.getInt("Cantidad_Entregada"));
                     detalle.setStockActual(resultado.getInt("Stock_Inventario"));
+                    detalle.setNombreProducto(resultado.getString("Descripcion"));
                     detalles.add(detalle);
                 }
             }

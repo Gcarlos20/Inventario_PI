@@ -38,6 +38,7 @@ public class EstadoInventarioPanel extends JPanel {
     private static final Color AZUL = new Color(56, 189, 248);
     private static final Color AMBAR = new Color(245, 158, 66);
     private static final Color ROJO = new Color(239, 68, 68);
+    private static final Color AGOTADO = new Color(248, 113, 113);
 
     private final InventarioService inventarioService = new InventarioService();
     private final JTextField busqueda = new JTextField();
@@ -47,6 +48,7 @@ public class EstadoInventarioPanel extends JPanel {
     private final JLabel cantidadProductos = new JLabel("0");
     private final JLabel cantidadUnidades = new JLabel("0");
     private final JLabel cantidadBajo = new JLabel("0");
+    private final JLabel cantidadAgotados = new JLabel("0");
 
     // La primera columna muestra un número consecutivo; las demás contienen los datos del producto.
     private final DefaultTableModel modelo = new DefaultTableModel(
@@ -135,11 +137,12 @@ public class EstadoInventarioPanel extends JPanel {
 
     /** Muestra cifras rápidas; el color relaciona cada número con su tipo de dato. */
     private JPanel crearIndicadores() {
-        JPanel indicadores = new JPanel(new java.awt.GridLayout(1, 3, 10, 0));
+        JPanel indicadores = new JPanel(new java.awt.GridLayout(1, 4, 10, 0));
         indicadores.setOpaque(false);
         indicadores.add(crearIndicador("Productos registrados", cantidadProductos, AZUL));
         indicadores.add(crearIndicador("Unidades en inventario", cantidadUnidades, VERDE));
         indicadores.add(crearIndicador("Con poco stock", cantidadBajo, AMBAR));
+        indicadores.add(crearIndicador("Agotados", cantidadAgotados, AGOTADO));
         return indicadores;
     }
 
@@ -242,6 +245,7 @@ public class EstadoInventarioPanel extends JPanel {
                     cantidadProductos.setText(String.valueOf(resumen.getProductos()));
                     cantidadUnidades.setText(String.valueOf(resumen.getUnidades()));
                     cantidadBajo.setText(String.valueOf(resumen.getBajoStock()));
+                    cantidadAgotados.setText(String.valueOf(resumen.getAgotados()));
                     aplicarFiltros();
                     mensaje.setText("Productos encontrados: " + tabla.getRowCount());
                 } catch (Exception error) {

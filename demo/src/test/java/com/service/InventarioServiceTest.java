@@ -20,15 +20,20 @@ class InventarioServiceTest {
     }
 
     @Test
-    void soloCuentaComoPocoStockLasExistenciasPositivasDentroDelMinimo() {
+    void separaPocoStockDeLosProductosAgotadosConConteosExactos() {
         assertFalse(servicio.esStockBajo(producto(0, 3, "Poco stock")));
+        assertFalse(servicio.esStockBajo(producto(-1, 3, "Poco stock")));
         assertTrue(servicio.esStockBajo(producto(1, 3, "Disponible")));
+        assertTrue(servicio.esStockBajo(producto(3, 3, "Disponible")));
         assertFalse(servicio.esStockBajo(producto(4, 3, "Poco stock")));
 
         InventarioService.ResumenEstado resumen = servicio.crearResumenEstado(List.of(
-                producto(0, 3, "Poco stock"), producto(1, 3, "Disponible"), producto(4, 3, "Poco stock")));
+                producto(-1, 3, "Poco stock"), producto(0, 3, "Agotado"),
+                producto(1, 3, "Disponible"), producto(3, 3, "Disponible"),
+                producto(4, 3, "Poco stock")));
 
-        assertEquals(1, resumen.getBajoStock());
+        assertEquals(2, resumen.getBajoStock());
+        assertEquals(2, resumen.getAgotados());
     }
 
     private Producto producto(int stock, int stockMinimo, String estado) {

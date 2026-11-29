@@ -10,6 +10,7 @@ public class Merma {
     private int idTipoMovimiento;
     private String observacion;
     private LocalDate fechaMovimiento;
+    private String motivo;
 
     public Merma() {
     }
@@ -21,12 +22,18 @@ public class Merma {
 
     public Merma(int idLote, int idProducto, int cantidad, int idTipoMovimiento,
                  String observacion, LocalDate fechaMovimiento) {
+        this(idLote, idProducto, cantidad, idTipoMovimiento, observacion, fechaMovimiento, null);
+    }
+
+    public Merma(int idLote, int idProducto, int cantidad, int idTipoMovimiento,
+                 String observacion, LocalDate fechaMovimiento, String motivo) {
         this.idLote = idLote;
         this.idProducto = idProducto;
         this.cantidad = cantidad;
         this.idTipoMovimiento = idTipoMovimiento;
         this.observacion = observacion;
         this.fechaMovimiento = fechaMovimiento;
+        this.motivo = motivo;
     }
 
     public int getIdLote() {
@@ -75,5 +82,13 @@ public class Merma {
 
     public void setFechaMovimiento(LocalDate fechaMovimiento) {
         this.fechaMovimiento = fechaMovimiento;
+    }
+
+    public String getMotivo() {
+        return motivo;
+    }
+
+    public void setMotivo(String motivo) {
+        this.motivo = motivo;
     }
 }

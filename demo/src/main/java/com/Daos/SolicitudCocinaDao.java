@@ -12,6 +12,18 @@ import java.util.List;
 
 /** Consultas de cabecera para las solicitudes internas de cocina. */
 public class SolicitudCocinaDao {
+    public String bloquearEstado(Connection conexion, int idSolicitud) throws SQLException {
+        String sql = "SELECT \"Estado\" FROM public.\"SOLICITUDES_COCINA\" "
+                + "WHERE \"Id_Solicitud\" = ? FOR UPDATE";
+        try (PreparedStatement consulta = conexion.prepareStatement(sql)) {
+            consulta.setInt(1, idSolicitud);
+            try (ResultSet resultado = consulta.executeQuery()) {
+                if (!resultado.next()) throw new SQLException("No existe la solicitud seleccionada.");
+                return resultado.getString("Estado");
+            }
+        }
+    }
+
     public int insertar(Connection conexion, SolicitudCocina solicitud) throws SQLException {
         String sql = "INSERT INTO public.\"SOLICITUDES_COCINA\" "
                 + "(\"Fecha_Soliciud\", \"Estado\", \"Prioridad\", \"Observacion\", \"Id_Usuario\", \"Id_Producto\") "

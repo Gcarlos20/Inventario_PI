@@ -65,4 +65,24 @@ class HistorialPdfExporterTest {
             Files.deleteIfExists(archivo);
         }
     }
+
+    @Test
+    void exportaUnTituloYPeriodoDeReporteSinCambiarLaPlantilla() throws Exception {
+        Path archivo = Files.createTempFile("reporte-gerencial-", ".pdf");
+        try {
+            HistorialPdfExporter.exportar(archivo, new String[]{"Producto", "Unidades"},
+                    new Object[][]{{"Arroz", 12}}, "Reporte gerencial",
+                    "Consumo de cocina  |  Del 01/11/2026 al 29/11/2026");
+
+            String texto;
+            try (PDDocument documento = Loader.loadPDF(archivo.toFile())) {
+                texto = new PDFTextStripper().getText(documento);
+            }
+            assertTrue(texto.contains("Reporte gerencial"), texto);
+            assertTrue(texto.contains("Consumo de cocina"), texto);
+            assertTrue(texto.contains("Arroz"), texto);
+        } finally {
+            Files.deleteIfExists(archivo);
+        }
+    }
 }

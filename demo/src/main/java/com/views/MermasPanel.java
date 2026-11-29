@@ -148,7 +148,7 @@ public class MermasPanel extends JPanel {
         agregarCampo(formulario, "Producto encontrado", productosEncontrados, 3, 0, 2);
         agregarCampo(formulario, "Stock total actual", stockActual, 5, 0, 1);
 
-        agregarCampo(formulario, "Lote activo (ID / vencimiento / disponible)", lotesDisponibles, 0, 1, 4);
+        agregarCampo(formulario, "Lote (ID / vencimiento / disponible)", lotesDisponibles, 0, 1, 4);
         agregarCampo(formulario, "Cantidad a dar de baja", cantidad, 4, 1, 1);
         estilizarBoton(agregar, VERDE, Color.WHITE);
         agregarComponente(formulario, agregar, 5, 1, 1, 1, 0);
@@ -360,7 +360,7 @@ public class MermasPanel extends JPanel {
         new SwingWorker<List<Lote>, Void>() {
             @Override
             protected List<Lote> doInBackground() throws Exception {
-                return loteDao.listarActivosPorProducto(idProducto);
+                return loteDao.listarLotesConStockParaMerma(idProducto);
             }
 
             @Override
@@ -383,13 +383,13 @@ public class MermasPanel extends JPanel {
                                     0, null, null, productoActual.getStockInventario(),
                                     productoActual.getStockInventario(), "Stock general",
                                     null, productoActual.getIdProducto(), 0));
-                            estado.setText("Sin lotes activos; se usará el stock general del producto");
+                            estado.setText("Sin lotes con saldo; se usará el stock general del producto");
                         } else {
-                            mensajeLotes = "No hay lotes activos";
-                            estado.setText("El producto no tiene lotes activos ni stock disponible");
+                            mensajeLotes = "No hay lotes con saldo";
+                            estado.setText("El producto no tiene lotes con saldo ni stock disponible");
                         }
                     } else {
-                        estado.setText(resultados.size() + " lote(s) activo(s) disponibles");
+                        estado.setText(resultados.size() + " lote(s) con saldo disponibles");
                     }
                     lotesDisponibles.setSelectedIndex(0);
                 } catch (Exception error) {
@@ -482,7 +482,7 @@ public class MermasPanel extends JPanel {
             return;
         }
         Merma merma = new Merma(lote.getIdLote(), producto.getIdProducto(), unidades,
-                tipo.idTipoMovimiento, nota, fecha);
+                tipo.idTipoMovimiento, nota, fecha, tipo.motivo);
         LineaTemporal linea = new LineaTemporal(
                 merma, producto.getCodigo(), producto.getDescripcion(), lote, tipo, fecha);
         lineas.add(linea);
@@ -533,7 +533,7 @@ public class MermasPanel extends JPanel {
             Merma original = linea.merma;
             mermas.add(new Merma(original.getIdLote(), original.getIdProducto(),
                     original.getCantidad(), original.getIdTipoMovimiento(), justificacion,
-                    original.getFechaMovimiento()));
+                    original.getFechaMovimiento(), original.getMotivo()));
         }
         Producto productoSeleccionado = (Producto) productosEncontrados.getSelectedItem();
         int idProductoRefrescar = mermas.get(0).getIdProducto();
@@ -699,10 +699,10 @@ public class MermasPanel extends JPanel {
     }
 
     private enum TipoBaja {
-        VENCIMIENTO(5, "Vencimiento o caducidad (ID 5)",
-                "Baja de producto por vencimiento o caducidad"),
-        MERMA_DANO(6, "Merma o daño físico (ID 6)",
-                "Ajuste de inventario por merma o daño");
+        VENCIMIENTO(5, "Vencimiento o caducidad", MermaService.MOTIVO_VENCIMIENTO),
+        MERMA_OPERATIVA(6, "Merma operativa / descongelación",
+                MermaService.MOTIVO_MERMA_OPERATIVA),
+        DANO_FISICO(6, "Daño físico o accidente", MermaService.MOTIVO_DANO_FISICO);
 
         private final int idTipoMovimiento;
         private final String etiqueta;

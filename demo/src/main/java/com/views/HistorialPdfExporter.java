@@ -42,6 +42,12 @@ final class HistorialPdfExporter {
 
     static void exportar(Path destino, String[] columnas, Object[][] filas, String periodo)
             throws IOException {
+        exportar(destino, columnas, filas, "Historial de movimientos",
+                "Reporte de inventario  |  " + periodo);
+    }
+
+    static void exportar(Path destino, String[] columnas, Object[][] filas,
+                         String titulo, String subtitulo) throws IOException {
         try (PDDocument documento = new PDDocument()) {
             PDType1Font regular = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
             PDType1Font negrita = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
@@ -52,7 +58,8 @@ final class HistorialPdfExporter {
                 PDPage pagina = new PDPage(paginaHorizontal);
                 documento.addPage(pagina);
                 try (PDPageContentStream contenido = new PDPageContentStream(documento, pagina)) {
-                    dibujarCabecera(contenido, paginaHorizontal, periodo, filas.length, regular, negrita);
+                    dibujarCabecera(contenido, paginaHorizontal, titulo, subtitulo,
+                            filas.length, regular, negrita);
                     float cursorSuperior = 111f;
                     Object[] encabezados = encabezados(columnas);
                     float altoEncabezado = calcularAltoFila(encabezados, anchos, negrita, 7.5f);
@@ -74,7 +81,8 @@ final class HistorialPdfExporter {
                         indiceFila++;
                         filasEnPagina++;
                     }
-                    dibujarPie(contenido, paginaHorizontal, documento.getNumberOfPages(), regular);
+                    dibujarPie(contenido, paginaHorizontal, documento.getNumberOfPages(),
+                            titulo, regular);
                 }
             } while (indiceFila < filas.length);
             documento.save(destino.toFile());
@@ -82,7 +90,8 @@ final class HistorialPdfExporter {
     }
 
     private static void dibujarCabecera(PDPageContentStream contenido, PDRectangle pagina,
-                                        String periodo, int cantidad, PDFont regular, PDFont negrita)
+                                        String titulo, String subtitulo, int cantidad,
+                                        PDFont regular, PDFont negrita)
             throws IOException {
         float ancho = pagina.getWidth();
         float alto = pagina.getHeight();
@@ -92,8 +101,8 @@ final class HistorialPdfExporter {
         contenido.setNonStrokingColor(TURQUESA);
         contenido.addRect(MARGEN, alto - 72f, 5f, 44f);
         contenido.fill();
-        texto(contenido, negrita, 19f, MARGEN + 17f, alto - 49f, "Historial de movimientos");
-        texto(contenido, regular, 9f, MARGEN + 17f, alto - 67f, "Reporte de inventario  |  " + periodo);
+        texto(contenido, negrita, 19f, MARGEN + 17f, alto - 49f, titulo);
+        texto(contenido, regular, 9f, MARGEN + 17f, alto - 67f, subtitulo);
 
         String fechaGeneracion = ("Generado: " + FECHA_HORA_GENERACION.format(
                 ZonedDateTime.now(ZONA_COLOMBIA))).replace('\u00a0', ' ').replace('\u202f', ' ');
@@ -166,14 +175,14 @@ final class HistorialPdfExporter {
     }
 
     private static void dibujarPie(PDPageContentStream contenido, PDRectangle pagina,
-                                   int numeroPagina, PDFont fuente) throws IOException {
+                                   int numeroPagina, String titulo, PDFont fuente) throws IOException {
         float y = 20f;
         contenido.setStrokingColor(new Color(226, 232, 240));
         contenido.setLineWidth(0.6f);
         contenido.moveTo(MARGEN, y + 10f);
         contenido.lineTo(pagina.getWidth() - MARGEN, y + 10f);
         contenido.stroke();
-        texto(contenido, fuente, 7.5f, MARGEN, y, "Inventario  |  Historial de movimientos");
+        texto(contenido, fuente, 7.5f, MARGEN, y, "Inventario  |  " + titulo);
         String paginaTexto = "Página " + numeroPagina;
         float anchoTexto = fuente.getStringWidth(paginaTexto) / 1000f * 7.5f;
         texto(contenido, fuente, 7.5f, pagina.getWidth() - MARGEN - anchoTexto, y, paginaTexto);
