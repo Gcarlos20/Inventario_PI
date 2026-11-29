@@ -250,7 +250,9 @@ public class MermasPanel extends JPanel {
                     int indice, boolean seleccionado, boolean enfocado) {
                 super.getListCellRendererComponent(lista, valor, indice, seleccionado, enfocado);
                 if (valor instanceof Lote lote) {
-                    if (lote.getIdLote() <= 0) {
+                    if (lote.getIdLote() == MermaService.ID_LOTE_AUTOMATICO) {
+                        setText("Automático (FEFO - Primero en vencer)");
+                    } else if (lote.getIdLote() == 0) {
                         setText("Sin lote asignado (Stock general)");
                     } else {
                         String vencimiento = lote.getFechaVencimiento() == null
@@ -366,6 +368,9 @@ public class MermasPanel extends JPanel {
                 try {
                     List<Lote> resultados = get();
                     lotesDisponibles.removeAllItems();
+                    lotesDisponibles.addItem(new Lote(
+                            MermaService.ID_LOTE_AUTOMATICO, null, null, 0, 0,
+                            "Automático (FEFO)", null, idProducto, 0));
                     for (Lote lote : resultados) lotesDisponibles.addItem(lote);
                     if (resultados.isEmpty()) {
                         Producto productoActual = (Producto) productosEncontrados.getSelectedItem();
@@ -377,12 +382,12 @@ public class MermasPanel extends JPanel {
                             estado.setText("Sin lotes activos; se usará el stock general del producto");
                         } else {
                             mensajeLotes = "No hay lotes activos";
-                            lotesDisponibles.addItem(null);
                             estado.setText("El producto no tiene lotes activos ni stock disponible");
                         }
                     } else {
                         estado.setText(resultados.size() + " lote(s) activo(s) disponibles");
                     }
+                    lotesDisponibles.setSelectedIndex(0);
                 } catch (Exception error) {
                     vaciarLotes("No se pudieron cargar");
                     mostrarError("No se pudieron cargar los lotes", error);
@@ -485,7 +490,8 @@ public class MermasPanel extends JPanel {
     }
 
     private String textoLote(Lote lote) {
-        if (lote.getIdLote() <= 0) return "Sin lote asignado (Stock general)";
+        if (lote.getIdLote() == MermaService.ID_LOTE_AUTOMATICO) return "Automático (FEFO)";
+        if (lote.getIdLote() == 0) return "Sin lote asignado (Stock general)";
         String vencimiento = lote.getFechaVencimiento() == null
                 ? "Sin fecha" : lote.getFechaVencimiento().format(FECHA_TABLA);
         return "#" + lote.getIdLote() + " / " + vencimiento;

@@ -25,7 +25,8 @@ public class LoteDao {
                 + "\"Id_producto\", \"Id_Detalle\" FROM public.\"LOTE\" "
                 + "WHERE \"Id_producto\" = ? AND \"Estado\" = 'Activo' AND \"Cantidad_Actual\" > 0 "
                 + "AND (\"Fecha_Vencimiento\" IS NULL OR \"Fecha_Vencimiento\" >= CURRENT_DATE) "
-                + "ORDER BY \"Fechas_Ingreso\" ASC NULLS LAST, \"Id_Lote\" ASC";
+                + "ORDER BY \"Fecha_Vencimiento\" ASC NULLS LAST, "
+                + "\"Fechas_Ingreso\" ASC, \"Id_Lote\" ASC";
         List<Lote> lotes = new ArrayList<>();
         try (Connection conexion = com.Connection.ConexionDatabase.conectar();
              PreparedStatement actualizarVencidos = conexion.prepareStatement(vencer);
@@ -84,11 +85,26 @@ public class LoteDao {
         }
     }
 
-    /** Descuenta una salida lote a lote, en orden FIFO, dentro de la transacción actual. */
+    /** Descuenta una salida lote a lote en orden FIFO dentro de la transacción actual. */
     public List<ConsumoLote> descontarFIFO(Connection conexion, int idProducto, int cantidad)
+            throws SQLException {
+        return descontarOrdenado(conexion, idProducto, cantidad, "Agotado", false);
+    }
+
+    /** Descuenta una salida en orden FEFO y permite indicar el estado final de los lotes vacíos. */
+    public List<ConsumoLote> descontarFEFO(Connection conexion, int idProducto, int cantidad,
+                                           String estadoSinExistencias) throws SQLException {
+        return descontarOrdenado(conexion, idProducto, cantidad, estadoSinExistencias, true);
+    }
+
+    private List<ConsumoLote> descontarOrdenado(Connection conexion, int idProducto, int cantidad,
+                                                String estadoSinExistencias, boolean fefo)
             throws SQLException {
         if (idProducto <= 0 || cantidad <= 0) {
             throw new IllegalArgumentException("El producto y la cantidad deben ser válidos.");
+        }
+        if (!"Agotado".equals(estadoSinExistencias) && !"Vencido".equals(estadoSinExistencias)) {
+            throw new IllegalArgumentException("El estado final del lote no es válido.");
         }
         try (PreparedStatement vencer = conexion.prepareStatement(
                 "UPDATE public.\"LOTE\" SET \"Estado\" = 'Vencido' "
@@ -98,10 +114,13 @@ public class LoteDao {
             vencer.executeUpdate();
         }
 
+        String orden = fefo
+                ? "\"Fecha_Vencimiento\" ASC NULLS LAST, \"Fechas_Ingreso\" ASC, \"Id_Lote\" ASC"
+                : "\"Fechas_Ingreso\" ASC NULLS LAST, \"Id_Lote\" ASC";
         String sql = "SELECT \"Id_Lote\", \"Cantidad_Actual\" FROM public.\"LOTE\" "
                 + "WHERE \"Id_producto\" = ? AND \"Estado\" = 'Activo' AND \"Cantidad_Actual\" > 0 "
                 + "AND (\"Fecha_Vencimiento\" IS NULL OR \"Fecha_Vencimiento\" >= CURRENT_DATE) "
-                + "ORDER BY \"Fechas_Ingreso\" ASC NULLS LAST, \"Id_Lote\" ASC FOR UPDATE";
+                + "ORDER BY " + orden + " FOR UPDATE";
         List<ConsumoLote> consumos = new ArrayList<>();
         int restante = cantidad;
         try (PreparedStatement consulta = conexion.prepareStatement(sql)) {
@@ -111,7 +130,7 @@ public class LoteDao {
                     int idLote = resultado.getInt("Id_Lote");
                     int disponible = resultado.getInt("Cantidad_Actual");
                     int descontar = Math.min(disponible, restante);
-                    descontarCantidad(conexion, idLote, descontar, "Agotado");
+                    descontarCantidad(conexion, idLote, descontar, estadoSinExistencias);
                     consumos.add(new ConsumoLote(idLote, descontar));
                     restante -= descontar;
                 }
