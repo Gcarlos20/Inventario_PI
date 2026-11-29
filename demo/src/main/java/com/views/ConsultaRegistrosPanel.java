@@ -5,6 +5,8 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.io.File;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -15,7 +17,9 @@ import java.util.concurrent.ExecutionException;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JFileChooser;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
@@ -41,6 +45,7 @@ public class ConsultaRegistrosPanel extends JPanel {
     private final JComboBox<String> periodo = new JComboBox<>(
             new String[]{"Día", "Mes", "Año", "Trimestre"});
     private final JTextField fechaReferencia = new JTextField(LocalDate.now().toString(), 10);
+    private String periodoAplicado = "Sin período";
 
     public ConsultaRegistrosPanel(Tipo tipo) {
         this.tipo = tipo;
@@ -79,6 +84,11 @@ public class ConsultaRegistrosPanel extends JPanel {
         JButton actualizar = new JButton("Actualizar");
         actualizar.addActionListener(e -> cargar());
         controles.add(actualizar);
+        if (tipo == Tipo.HISTORIAL) {
+            JButton exportarPdf = new JButton("Exportar PDF");
+            exportarPdf.addActionListener(e -> exportarPdf(exportarPdf));
+            controles.add(exportarPdf);
+        }
         encabezado.add(controles, BorderLayout.CENTER);
         add(encabezado, BorderLayout.NORTH);
         tabla.setFillsViewportHeight(true);
@@ -179,6 +189,8 @@ public class ConsultaRegistrosPanel extends JPanel {
                     if (rango == null) {
                         mensaje.setText("Registros encontrados: " + filas.length);
                     } else {
+                        periodoAplicado = rango.inicio + " a " + rango.fin.minusDays(1)
+                                + " (" + periodo.getSelectedItem() + ")";
                         mensaje.setText("Período: " + rango.inicio + " a " + rango.fin.minusDays(1)
                                 + " · Registros encontrados: " + filas.length);
                     }
@@ -186,6 +198,61 @@ public class ConsultaRegistrosPanel extends JPanel {
                     Throwable causa = error instanceof ExecutionException && error.getCause() != null
                             ? error.getCause() : error;
                     mensaje.setText("No se pudieron cargar los registros: " + causa.getMessage());
+                }
+            }
+        }.execute();
+    }
+
+    private void exportarPdf(JButton boton) {
+        if (modelo.getColumnCount() == 0) {
+            JOptionPane.showMessageDialog(this, "Espera a que cargue el historial antes de exportarlo.",
+                    "Historial", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+
+        JFileChooser selector = new JFileChooser();
+        selector.setDialogTitle("Guardar historial como PDF");
+        selector.setSelectedFile(new File("historial_movimientos_" + LocalDate.now() + ".pdf"));
+        if (selector.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+
+        File archivo = selector.getSelectedFile();
+        if (!archivo.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")) {
+            archivo = new File(archivo.getParentFile(), archivo.getName() + ".pdf");
+        }
+        final Path destino = archivo.toPath();
+        final String[] columnas = new String[modelo.getColumnCount()];
+        for (int columna = 0; columna < columnas.length; columna++) {
+            columnas[columna] = modelo.getColumnName(columna);
+        }
+        final Object[][] filas = new Object[modelo.getRowCount()][modelo.getColumnCount()];
+        for (int fila = 0; fila < filas.length; fila++) {
+            for (int columna = 0; columna < filas[fila].length; columna++) {
+                filas[fila][columna] = modelo.getValueAt(fila, columna);
+            }
+        }
+        final String periodoExportado = periodoAplicado;
+        boton.setEnabled(false);
+        mensaje.setText("Preparando archivo PDF…");
+        new SwingWorker<Void, Void>() {
+            @Override protected Void doInBackground() throws Exception {
+                HistorialPdfExporter.exportar(destino, columnas, filas, periodoExportado);
+                return null;
+            }
+
+            @Override protected void done() {
+                boton.setEnabled(true);
+                try {
+                    get();
+                    mensaje.setText("PDF guardado: " + destino.getFileName());
+                    JOptionPane.showMessageDialog(ConsultaRegistrosPanel.this,
+                            "El historial se exportó correctamente.", "PDF generado",
+                            JOptionPane.INFORMATION_MESSAGE);
+                } catch (Exception error) {
+                    Throwable causa = error instanceof ExecutionException && error.getCause() != null
+                            ? error.getCause() : error;
+                    JOptionPane.showMessageDialog(ConsultaRegistrosPanel.this,
+                            "No se pudo generar el PDF: " + causa.getMessage(), "Error al exportar",
+                            JOptionPane.ERROR_MESSAGE);
                 }
             }
         }.execute();
