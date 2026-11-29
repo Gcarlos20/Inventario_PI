@@ -12,7 +12,15 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.Locale;
 import java.util.concurrent.ExecutionException;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -31,6 +39,13 @@ import javax.swing.table.DefaultTableModel;
 public class ConsultaRegistrosPanel extends JPanel {
     public enum Tipo { COMPRAS, MERMAS, HISTORIAL }
 
+    private static final ZoneId ZONA_COLOMBIA = ZoneId.of("America/Bogota");
+    private static final DateTimeFormatter HORA_MOVIMIENTO =
+            DateTimeFormatter.ofPattern("hh:mm a", Locale.forLanguageTag("es-CO"));
+    private static final DateTimeFormatter HORA_24 =
+            DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter FECHA_MOVIMIENTO =
+            DateTimeFormatter.ISO_LOCAL_DATE;
     private static final Color FONDO = new Color(15, 23, 42);
     private static final Color SUPERFICIE = new Color(30, 41, 59);
     private static final Color BORDE = new Color(51, 65, 85);
@@ -102,10 +117,6 @@ public class ConsultaRegistrosPanel extends JPanel {
         tabla.getTableHeader().setBackground(SUPERFICIE);
         tabla.getTableHeader().setForeground(TEXTO);
         tabla.getTableHeader().setFont(tabla.getTableHeader().getFont().deriveFont(Font.BOLD));
-        int[] anchos = {150, 95, 90, 180, 85, 105, 105, 180, 145, 80, 105, 105, 115};
-        for (int i = 0; i < tabla.getColumnModel().getColumnCount(); i++) {
-            tabla.getColumnModel().getColumn(i).setPreferredWidth(anchos[Math.min(i, anchos.length - 1)]);
-        }
         JScrollPane scroll = new JScrollPane(tabla);
         scroll.getViewport().setBackground(FONDO);
         scroll.setBorder(BorderFactory.createLineBorder(BORDE));
@@ -131,14 +142,15 @@ public class ConsultaRegistrosPanel extends JPanel {
                         + "FROM public.\"COMPRAS\" c LEFT JOIN public.\"PROVEEDORES\" p "
                         + "ON p.\"Id_Proveedores\" = c.\"Id_Proveedores\" ORDER BY c.\"Fecha_Compras\" DESC";
             case MERMAS:
-                return movimientosSql() + " WHERE m.\"Id_Tipo_Movimiento\" IN (5, 6)";
+                return movimientosSql(false) + " WHERE m.\"Id_Tipo_Movimiento\" IN (5, 6)";
             default:
-                return movimientosSql() + " WHERE m.\"Fecha_Movimiento\" >= ? "
-                        + "AND m.\"Fecha_Movimiento\" < ? ORDER BY m.\"Fecha_Movimiento\" DESC";
+                return movimientosSql(true) + " WHERE m.\"Fecha_Movimiento\" >= ? "
+                        + "AND m.\"Fecha_Movimiento\" < ? "
+                        + "ORDER BY m.\"Fecha_Movimiento\" DESC, m.\"Id_Movimiento\" DESC";
         }
     }
 
-    private String movimientosSql() {
+    private String movimientosSql(boolean incluirObservacion) {
         return "SELECT m.\"Fecha_Movimiento\", m.\"Tipo_Movimiento\", p.\"Codigo\", "
                 + "p.\"Descripcion\", m.\"Cantidad\", m.\"Stock_Anterior\", m.\"Stock_Nuevo\", "
                 + "m.\"Motivo\", COALESCE(u.\"Nombre\", '') || ' ' || COALESCE(u.\"Apellido\", '') AS \"Usuario\", "
@@ -146,6 +158,7 @@ public class ConsultaRegistrosPanel extends JPanel {
                 + "l.\"Fechas_Ingreso\" AS \"Ingreso lote\", "
                 + "l.\"Fecha_Vencimiento\" AS \"Vencimiento\", "
                 + "l.\"Cantidad_Actual\" AS \"Disponible en lote\" "
+                + (incluirObservacion ? ", m.\"Observacion\" AS \"__observacion_fecha\" " : "")
                 + "FROM public.\"MOVIMIENTOS\" m LEFT JOIN public.\"PRODUCTOS\" p "
                 + "ON p.\"Id_Producto\" = m.\"Id_Producto\" LEFT JOIN public.\"USUARIO\" u "
                 + "ON u.\"Id_Usuario\" = m.\"Id_Usuario\" LEFT JOIN public.\"LOTE\" l "
@@ -178,14 +191,36 @@ public class ConsultaRegistrosPanel extends JPanel {
                     }
                     try (ResultSet resultado = consulta.executeQuery()) {
                         ResultSetMetaData meta = resultado.getMetaData();
+                        boolean observacionAuxiliar = tipo == Tipo.HISTORIAL;
                         columnas = new String[meta.getColumnCount()];
-                        for (int i = 0; i < columnas.length; i++) {
-                            columnas[i] = meta.getColumnLabel(i + 1);
+                        if (observacionAuxiliar) {
+                            columnas[0] = "Fecha";
+                            columnas[1] = "Hora";
+                            for (int i = 2; i < columnas.length; i++) {
+                                columnas[i] = meta.getColumnLabel(i);
+                            }
+                        } else {
+                            for (int i = 0; i < columnas.length; i++) {
+                                columnas[i] = meta.getColumnLabel(i + 1);
+                            }
                         }
                         java.util.List<Object[]> filas = new java.util.ArrayList<>();
                         while (resultado.next()) {
                             Object[] fila = new Object[columnas.length];
-                            for (int i = 0; i < fila.length; i++) fila[i] = resultado.getObject(i + 1);
+                            if (observacionAuxiliar) {
+                                String[] fechaHora = separarFechaHoraMovimiento(
+                                        resultado.getObject(1),
+                                        resultado.getString(meta.getColumnCount()));
+                                fila[0] = fechaHora[0];
+                                fila[1] = fechaHora[1];
+                                for (int i = 2; i < fila.length; i++) {
+                                    fila[i] = resultado.getObject(i);
+                                }
+                            } else {
+                                for (int i = 0; i < fila.length; i++) {
+                                    fila[i] = resultado.getObject(i + 1);
+                                }
+                            }
                             filas.add(fila);
                         }
                         return filas.toArray(new Object[0][]);
@@ -196,6 +231,7 @@ public class ConsultaRegistrosPanel extends JPanel {
                 try {
                     Object[][] filas = get();
                     modelo.setDataVector(filas, columnas);
+                    configurarAnchosColumnas();
                     if (rango == null) {
                         mensaje.setText("Registros encontrados: " + filas.length);
                     } else {
@@ -211,6 +247,108 @@ public class ConsultaRegistrosPanel extends JPanel {
                 }
             }
         }.execute();
+    }
+
+    static String[] separarFechaHoraMovimiento(Object valor, String observacion) {
+        if (valor == null) return new String[]{"", "—"};
+        if (valor instanceof java.sql.Timestamp) {
+            LocalDateTime fechaHora = ((java.sql.Timestamp) valor).toLocalDateTime();
+            String hora = fechaHora.toLocalTime().equals(LocalTime.MIDNIGHT)
+                    ? "—" : fechaHora.toLocalTime().format(HORA_MOVIMIENTO);
+            if (fechaHora.toLocalTime().equals(LocalTime.MIDNIGHT)) {
+                String horaObservada = extraerHoraObservacion(observacion);
+                if (horaObservada != null) hora = horaObservada;
+            }
+            return new String[]{fechaHora.toLocalDate().format(FECHA_MOVIMIENTO), hora};
+        }
+        if (valor instanceof OffsetDateTime) {
+            ZonedDateTime fechaHora = ((OffsetDateTime) valor).atZoneSameInstant(ZONA_COLOMBIA);
+            String hora = fechaHora.toLocalTime().equals(LocalTime.MIDNIGHT)
+                    ? "—" : fechaHora.format(HORA_MOVIMIENTO);
+            if (fechaHora.toLocalTime().equals(LocalTime.MIDNIGHT)) {
+                String horaObservada = extraerHoraObservacion(observacion);
+                if (horaObservada != null) hora = horaObservada;
+            }
+            return new String[]{fechaHora.toLocalDate().format(FECHA_MOVIMIENTO), hora};
+        }
+        if (valor instanceof ZonedDateTime) {
+            ZonedDateTime fechaHora = ((ZonedDateTime) valor).withZoneSameInstant(ZONA_COLOMBIA);
+            String hora = fechaHora.toLocalTime().equals(LocalTime.MIDNIGHT)
+                    ? "—" : fechaHora.format(HORA_MOVIMIENTO);
+            if (fechaHora.toLocalTime().equals(LocalTime.MIDNIGHT)) {
+                String horaObservada = extraerHoraObservacion(observacion);
+                if (horaObservada != null) hora = horaObservada;
+            }
+            return new String[]{fechaHora.toLocalDate().format(FECHA_MOVIMIENTO), hora};
+        }
+        if (valor instanceof Instant) {
+            ZonedDateTime fechaHora = ((Instant) valor).atZone(ZONA_COLOMBIA);
+            String hora = fechaHora.toLocalTime().equals(LocalTime.MIDNIGHT)
+                    ? "—" : fechaHora.format(HORA_MOVIMIENTO);
+            if (fechaHora.toLocalTime().equals(LocalTime.MIDNIGHT)) {
+                String horaObservada = extraerHoraObservacion(observacion);
+                if (horaObservada != null) hora = horaObservada;
+            }
+            return new String[]{fechaHora.toLocalDate().format(FECHA_MOVIMIENTO), hora};
+        }
+        if (valor instanceof java.sql.Date) {
+            LocalDate fecha = ((java.sql.Date) valor).toLocalDate();
+            String hora = extraerHoraObservacion(observacion);
+            return new String[]{fecha.format(FECHA_MOVIMIENTO), hora == null ? "—" : hora};
+        }
+        if (valor instanceof LocalDateTime) {
+            LocalDateTime fechaHora = (LocalDateTime) valor;
+            String hora = fechaHora.toLocalTime().equals(LocalTime.MIDNIGHT)
+                    ? "—" : fechaHora.toLocalTime().format(HORA_MOVIMIENTO);
+            if (fechaHora.toLocalTime().equals(LocalTime.MIDNIGHT)) {
+                String horaObservada = extraerHoraObservacion(observacion);
+                if (horaObservada != null) hora = horaObservada;
+            }
+            return new String[]{fechaHora.toLocalDate().format(FECHA_MOVIMIENTO), hora};
+        }
+        if (valor instanceof LocalDate) {
+            LocalDate fecha = (LocalDate) valor;
+            String hora = extraerHoraObservacion(observacion);
+            return new String[]{fecha.format(FECHA_MOVIMIENTO), hora == null ? "—" : hora};
+        }
+        String hora = extraerHoraObservacion(observacion);
+        return new String[]{valor.toString(), hora == null ? "—" : hora};
+    }
+
+    private void configurarAnchosColumnas() {
+        int[] anchosHistorial = {100, 120, 95, 90, 180, 85, 105, 105, 180, 145, 80, 105, 105, 115};
+        int[] anchosOtros = {150, 95, 90, 180, 85, 105, 105, 180, 145, 80, 105, 105, 115};
+        int[] anchos = tipo == Tipo.HISTORIAL ? anchosHistorial : anchosOtros;
+        for (int i = 0; i < tabla.getColumnModel().getColumnCount(); i++) {
+            tabla.getColumnModel().getColumn(i)
+                    .setPreferredWidth(anchos[Math.min(i, anchos.length - 1)]);
+        }
+    }
+
+    private static String extraerHoraObservacion(String observacion) {
+        if (observacion == null) return null;
+        int inicio = observacion.lastIndexOf("Hora:");
+        if (inicio < 0) return null;
+        String hora = observacion.substring(inicio + "Hora:".length()).trim();
+        int fin = hora.indexOf(" | ");
+        if (fin >= 0) hora = hora.substring(0, fin).trim();
+        String horaCompacta = hora.toLowerCase(Locale.ROOT)
+                .replaceAll("[\\s\\u00a0\\u202f]+", "");
+        boolean tarde = horaCompacta.endsWith("p.m.");
+        boolean doceHoras = tarde || horaCompacta.endsWith("a.m.");
+        String valorHora = doceHoras
+                ? horaCompacta.substring(0, horaCompacta.length() - 4)
+                : hora;
+        try {
+            LocalTime horaParseada = LocalTime.parse(valorHora, HORA_24);
+            if (doceHoras) {
+                int horaDelDia = horaParseada.getHour() % 12 + (tarde ? 12 : 0);
+                horaParseada = horaParseada.withHour(horaDelDia);
+            }
+            return horaParseada.format(HORA_MOVIMIENTO);
+        } catch (DateTimeParseException error) {
+            return null;
+        }
     }
 
     private void exportarPdf(JButton boton) {

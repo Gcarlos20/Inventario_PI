@@ -1,5 +1,7 @@
 package com.model;
 
+import java.time.LocalDate;
+
 /** Línea de baja de inventario asociada a un lote y un tipo de movimiento. */
 public class Merma {
     private int idLote;
@@ -7,17 +9,24 @@ public class Merma {
     private int cantidad;
     private int idTipoMovimiento;
     private String observacion;
+    private LocalDate fechaMovimiento;
 
     public Merma() {
     }
 
     public Merma(int idLote, int idProducto, int cantidad, int idTipoMovimiento,
                  String observacion) {
+        this(idLote, idProducto, cantidad, idTipoMovimiento, observacion, null);
+    }
+
+    public Merma(int idLote, int idProducto, int cantidad, int idTipoMovimiento,
+                 String observacion, LocalDate fechaMovimiento) {
         this.idLote = idLote;
         this.idProducto = idProducto;
         this.cantidad = cantidad;
         this.idTipoMovimiento = idTipoMovimiento;
         this.observacion = observacion;
+        this.fechaMovimiento = fechaMovimiento;
     }
 
     public int getIdLote() {
@@ -58,5 +67,13 @@ public class Merma {
 
     public void setObservacion(String observacion) {
         this.observacion = observacion;
+    }
+
+    public LocalDate getFechaMovimiento() {
+        return fechaMovimiento;
+    }
+
+    public void setFechaMovimiento(LocalDate fechaMovimiento) {
+        this.fechaMovimiento = fechaMovimiento;
     }
 }
