@@ -174,6 +174,9 @@ BEGIN
             FROM public."LOTE" anterior
             JOIN public."LOTE" seleccionado ON seleccionado."Id_Lote" = p_id_lote
             WHERE anterior."Id_producto" = p_id_producto
+              AND seleccionado."Estado" = 'Activo'
+              AND (seleccionado."Fecha_Vencimiento" IS NULL
+                   OR seleccionado."Fecha_Vencimiento" >= CURRENT_DATE)
               AND anterior."Estado" = 'Activo'
               AND anterior."Cantidad_Actual" > 0
               AND (anterior."Fecha_Vencimiento" IS NULL
@@ -193,13 +196,11 @@ BEGIN
             END
         WHERE "Id_Lote" = p_id_lote
           AND "Id_producto" = p_id_producto
-          AND "Estado" = 'Activo'
-          AND "Cantidad_Actual" >= p_cantidad
-          AND ("Fecha_Vencimiento" IS NULL OR "Fecha_Vencimiento" >= CURRENT_DATE);
+          AND "Cantidad_Actual" >= p_cantidad;
 
         GET DIAGNOSTICS filas_actualizadas = ROW_COUNT;
         IF filas_actualizadas <> 1 THEN
-            RAISE EXCEPTION 'No se pudo descontar la cantidad del lote activo y no vencido.';
+            RAISE EXCEPTION 'No se pudo descontar la cantidad del lote.';
         END IF;
     END IF;
 

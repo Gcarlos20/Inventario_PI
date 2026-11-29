@@ -43,7 +43,7 @@ public class ReporteGerencialDao {
                 + "(l.\"Fecha_Vencimiento\" - CURRENT_DATE) AS \"Dias_Restantes\" "
                 + "FROM public.\"LOTE\" l "
                 + "JOIN public.\"PRODUCTOS\" p ON p.\"Id_Producto\" = l.\"Id_producto\" "
-                + "WHERE l.\"Estado\" = 'Activo' AND l.\"Cantidad_Actual\" > 0 "
+                + "WHERE l.\"Cantidad_Actual\" > 0 "
                 + (diasLimite == null ? "" : "AND l.\"Fecha_Vencimiento\" IS NOT NULL "
                         + "AND l.\"Fecha_Vencimiento\" <= CURRENT_DATE + ? ")
                 + "ORDER BY l.\"Fecha_Vencimiento\" ASC NULLS LAST, "

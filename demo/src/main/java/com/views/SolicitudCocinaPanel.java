@@ -4,7 +4,6 @@ import com.model.DetalleSolicitudCocina;
 import com.model.Producto;
 import com.model.SolicitudCocina;
 import com.model.Usuario;
-import com.service.ProductoService;
 import com.service.SolicitudCocinaService;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -56,7 +55,6 @@ public class SolicitudCocinaPanel extends JPanel {
     private final boolean puedeGestionar;
     private final boolean soloPropias;
     private final SolicitudCocinaService servicio = new SolicitudCocinaService();
-    private final ProductoService productosService = new ProductoService();
     private final JComboBox<Producto> productos = new JComboBox<>();
     private final JTextField busquedaProducto = new CampoBusqueda("Buscar producto (ej. kr)...");
     private final JComboBox<String> motivoCocina = new JComboBox<>(new String[]{
@@ -242,7 +240,9 @@ public class SolicitudCocinaPanel extends JPanel {
 
     private void cargarProductos() {
         new SwingWorker<List<Producto>, Void>() {
-            @Override protected List<Producto> doInBackground() throws Exception { return productosService.listarTodos(); }
+            @Override protected List<Producto> doInBackground() throws Exception {
+                return servicio.listarProductosDisponiblesCocina();
+            }
             @Override protected void done() {
                 try {
                     productosDisponibles.clear();
@@ -278,8 +278,7 @@ public class SolicitudCocinaPanel extends JPanel {
 
         SwingWorker<List<Producto>, Void> busqueda = new SwingWorker<List<Producto>, Void>() {
             @Override protected List<Producto> doInBackground() throws Exception {
-                List<Producto> encontrados = productosService.buscarPorCodigoONombre(termino);
-                return filtrarProductosConStock(encontrados);
+                return servicio.buscarProductosDisponiblesCocina(termino);
             }
 
             @Override protected void done() {
@@ -334,11 +333,53 @@ public class SolicitudCocinaPanel extends JPanel {
     }
 
     private void agregarProducto() {
+        Producto producto = (Producto) productos.getSelectedItem();
+        int unidades;
         try {
-            Producto producto = (Producto) productos.getSelectedItem();
-            int unidades = Integer.parseInt(cantidad.getText().trim());
+            unidades = Integer.parseInt(cantidad.getText().trim());
             if (producto == null || unidades <= 0) throw new IllegalArgumentException("Selecciona un producto y una cantidad mayor que cero.");
-            DetalleSolicitudCocina existente = borrador.stream().filter(d -> d.getIdProducto() == producto.getIdProducto()).findFirst().orElse(null);
+        } catch (NumberFormatException | ArithmeticException error) {
+            JOptionPane.showMessageDialog(this, "La cantidad debe ser un entero positivo y válido.", "Cantidad no válida", JOptionPane.WARNING_MESSAGE);
+            return;
+        } catch (IllegalArgumentException error) {
+            JOptionPane.showMessageDialog(this, error.getMessage(), "Revisa los datos", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        if (producto == null || unidades <= 0) return;
+        agregar.setEnabled(false);
+        new SwingWorker<Integer, Void>() {
+            @Override protected Integer doInBackground() throws Exception {
+                return servicio.validarStockAptoCocina(producto.getIdProducto(), producto.getDescripcion());
+            }
+
+            @Override protected void done() {
+                try {
+                    int stockApto = get();
+                    if (stockApto <= 0) {
+                        JOptionPane.showMessageDialog(SolicitudCocinaPanel.this,
+                                "El producto ya no tiene lotes vigentes disponibles para cocina.",
+                                "Producto no disponible", JOptionPane.WARNING_MESSAGE);
+                        return;
+                    }
+                    producto.setStockInventario(stockApto);
+                    agregarProductoValidado(producto, unidades);
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    mostrarError("Se interrumpió la validación del producto", error);
+                } catch (ExecutionException error) {
+                    mostrarError("No se pudo agregar el producto", error);
+                } finally {
+                    actualizarBotonAgregar();
+                }
+            }
+        }.execute();
+    }
+
+    private void agregarProductoValidado(Producto producto, int unidades) {
+        try {
+            DetalleSolicitudCocina existente = borrador.stream()
+                    .filter(detalle -> detalle.getIdProducto() == producto.getIdProducto())
+                    .findFirst().orElse(null);
             if (existente == null) {
                 DetalleSolicitudCocina detalle = new DetalleSolicitudCocina();
                 detalle.setIdProducto(producto.getIdProducto());
@@ -346,13 +387,14 @@ public class SolicitudCocinaPanel extends JPanel {
                 detalle.setNombreProducto(producto.getDescripcion());
                 detalle.setCantidadSolicitada(unidades);
                 borrador.add(detalle);
-            } else existente.setCantidadSolicitada(Math.addExact(existente.getCantidadSolicitada(), unidades));
+            } else {
+                existente.setCantidadSolicitada(Math.addExact(existente.getCantidadSolicitada(), unidades));
+            }
             refrescarBorrador();
             cantidad.setText("1");
-        } catch (NumberFormatException | ArithmeticException error) {
-            JOptionPane.showMessageDialog(this, "La cantidad debe ser un entero positivo y válido.", "Cantidad no válida", JOptionPane.WARNING_MESSAGE);
-        } catch (IllegalArgumentException error) {
-            JOptionPane.showMessageDialog(this, error.getMessage(), "Revisa los datos", JOptionPane.WARNING_MESSAGE);
+        } catch (ArithmeticException error) {
+            JOptionPane.showMessageDialog(this, "La cantidad acumulada supera el límite permitido.",
+                    "Cantidad no válida", JOptionPane.WARNING_MESSAGE);
         }
     }
 

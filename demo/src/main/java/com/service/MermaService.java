@@ -101,8 +101,8 @@ public class MermaService {
         }
         if (merma.getIdLote() > 0) {
             Lote lote = loteDao.obtenerParaActualizar(conexion, merma.getIdLote(), merma.getIdProducto());
-            if (!"Activo".equalsIgnoreCase(lote.getEstado()) || lote.getCantidadActual() <= 0) {
-                throw new SQLException("El lote seleccionado no está activo o no tiene existencias.");
+            if (lote.getCantidadActual() <= 0) {
+                throw new SQLException("El lote seleccionado no tiene existencias.");
             }
             if (merma.getCantidad() > lote.getCantidadActual()) {
                 throw new SQLException("La cantidad de baja supera las existencias del lote.");
@@ -133,7 +133,7 @@ public class MermaService {
         int stockNuevo = stockAnterior - merma.getCantidad();
         String estadoSinExistencias = merma.getIdTipoMovimiento() == ID_TIPO_VENCIMIENTO
                 ? "Vencido" : "Agotado";
-        List<LoteDao.ConsumoLote> consumos = loteDao.descontarFEFO(
+        List<LoteDao.ConsumoLote> consumos = loteDao.descontarFEFOParaMerma(
                 conexion, merma.getIdProducto(), merma.getCantidad(), estadoSinExistencias);
         productoDao.actualizarStock(conexion, merma.getIdProducto(), stockNuevo);
 

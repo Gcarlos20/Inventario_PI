@@ -148,7 +148,7 @@ public class MermasPanel extends JPanel {
         agregarCampo(formulario, "Producto encontrado", productosEncontrados, 3, 0, 2);
         agregarCampo(formulario, "Stock total actual", stockActual, 5, 0, 1);
 
-        agregarCampo(formulario, "Lote activo (ID / vencimiento / disponible)", lotesDisponibles, 0, 1, 4);
+        agregarCampo(formulario, "Lote (ID / vencimiento / disponible)", lotesDisponibles, 0, 1, 4);
         agregarCampo(formulario, "Cantidad a dar de baja", cantidad, 4, 1, 1);
         estilizarBoton(agregar, VERDE, Color.WHITE);
         agregarComponente(formulario, agregar, 5, 1, 1, 1, 0);
@@ -360,7 +360,7 @@ public class MermasPanel extends JPanel {
         new SwingWorker<List<Lote>, Void>() {
             @Override
             protected List<Lote> doInBackground() throws Exception {
-                return loteDao.listarActivosPorProducto(idProducto);
+                return loteDao.listarLotesConStockParaMerma(idProducto);
             }
 
             @Override
@@ -383,13 +383,13 @@ public class MermasPanel extends JPanel {
                                     0, null, null, productoActual.getStockInventario(),
                                     productoActual.getStockInventario(), "Stock general",
                                     null, productoActual.getIdProducto(), 0));
-                            estado.setText("Sin lotes activos; se usará el stock general del producto");
+                            estado.setText("Sin lotes con saldo; se usará el stock general del producto");
                         } else {
-                            mensajeLotes = "No hay lotes activos";
-                            estado.setText("El producto no tiene lotes activos ni stock disponible");
+                            mensajeLotes = "No hay lotes con saldo";
+                            estado.setText("El producto no tiene lotes con saldo ni stock disponible");
                         }
                     } else {
-                        estado.setText(resultados.size() + " lote(s) activo(s) disponibles");
+                        estado.setText(resultados.size() + " lote(s) con saldo disponibles");
                     }
                     lotesDisponibles.setSelectedIndex(0);
                 } catch (Exception error) {
