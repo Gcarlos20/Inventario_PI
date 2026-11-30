@@ -6,36 +6,51 @@ import com.model.Usuario;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.awt.geom.Path2D;
 import java.util.Arrays;
 import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingWorker;
 import javax.swing.SwingConstants;
+import javax.swing.border.Border;
 import javax.swing.border.AbstractBorder;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 
 /** Autenticación contra las cuentas activas registradas en Supabase. */
 public class LoginFrame extends JFrame {
     private static final Color NAVY = new Color(28, 39, 48);
     private static final Color ACCENT = new Color(151, 169, 157);
     private static final Color INK = new Color(42, 52, 57);
+    private static final Color ERROR = new Color(220, 38, 38);
+    private static final Color FIELD_BORDER = new Color(204, 207, 199);
     private final JTextField usuarioField = new RoundedTextField();
     private final JPasswordField claveField = new RoundedPasswordField();
     private final JButton entrar = new JButton("Ingresar");
     private final JButton registrarse = new JButton("Crear cuenta");
+    private final JTextArea mensajeAutenticacion = new JTextArea();
+    private final JPanel mensajeAutenticacionPanel = new JPanel(new BorderLayout(6, 0));
+    private final JLabel iconoError = new JLabel(new ErrorIcon());
+    private JPanel campoContrasena;
 
     public LoginFrame() {
         super("Mar de Inventario · Iniciar sesión");
@@ -81,10 +96,10 @@ public class LoginFrame extends JFrame {
         accesoPanel.setBorder(BorderFactory.createEmptyBorder(38, 34, 38, 34));
 
         JPanel tarjeta = new RoundedPanel(new Color(250, 249, 246), 24);
-        tarjeta.setLayout(new BorderLayout(0, 22));
-        tarjeta.setBorder(BorderFactory.createEmptyBorder(30, 30, 30, 30));
+        tarjeta.setLayout(new BorderLayout(0, 10));
+        tarjeta.setBorder(BorderFactory.createEmptyBorder(24, 28, 24, 28));
 
-        JPanel encabezado = new JPanel(new GridLayout(2, 1, 0, 7));
+        JPanel encabezado = new JPanel(new GridLayout(2, 1, 0, 4));
         encabezado.setOpaque(false);
         JLabel titulo = new JLabel("Bienvenido", SwingConstants.LEFT);
         titulo.setFont(titulo.getFont().deriveFont(Font.BOLD, 26f));
@@ -95,18 +110,70 @@ public class LoginFrame extends JFrame {
         encabezado.add(subtitulo);
         tarjeta.add(encabezado, BorderLayout.NORTH);
 
-        JPanel campos = new JPanel(new GridLayout(4, 1, 7, 9));
+        JPanel campos = new JPanel();
+        campos.setLayout(new BoxLayout(campos, BoxLayout.Y_AXIS));
         campos.setOpaque(false);
         JLabel usuarioLabel = new JLabel("Correo electrónico");
         usuarioLabel.setForeground(new Color(77, 85, 82));
+        usuarioLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
         campos.add(usuarioLabel);
+        campos.add(Box.createVerticalStrut(6));
         estilizarCampo(usuarioField);
+        usuarioField.setAlignmentX(Component.LEFT_ALIGNMENT);
         campos.add(usuarioField);
+        campos.add(Box.createVerticalStrut(10));
         JLabel claveLabel = new JLabel("Contraseña");
         claveLabel.setForeground(new Color(77, 85, 82));
+        claveLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
         campos.add(claveLabel);
-        estilizarCampo(claveField);
-        campos.add(claveField);
+        claveField.setFont(claveField.getFont().deriveFont(14f));
+        claveField.setBackground(new Color(255, 255, 253));
+        claveField.setOpaque(false);
+        claveField.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 4));
+        claveField.setEchoChar('•');
+        campoContrasena = new RoundedPanel(new Color(255, 255, 253), 14);
+        campoContrasena.setLayout(new BorderLayout());
+        campoContrasena.setBorder(new RoundedBorder(FIELD_BORDER, 14));
+        campoContrasena.setPreferredSize(new Dimension(320, 42));
+        campoContrasena.setMinimumSize(new Dimension(0, 42));
+        campoContrasena.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
+        campoContrasena.setAlignmentX(Component.LEFT_ALIGNMENT);
+        EyeButton alternarVisibilidad = new EyeButton();
+        alternarVisibilidad.setVisible(false);
+        campoContrasena.add(claveField, BorderLayout.CENTER);
+        campoContrasena.add(alternarVisibilidad, BorderLayout.EAST);
+        alternarVisibilidad.addActionListener(evento -> {
+            boolean mostrar = claveField.getEchoChar() != 0;
+            claveField.setEchoChar(mostrar ? (char) 0 : '•');
+            alternarVisibilidad.setPasswordVisible(mostrar);
+            claveField.requestFocusInWindow();
+        });
+        claveField.getDocument().addDocumentListener(new DocumentListener() {
+            private void actualizarVisibilidad() {
+                char[] password = claveField.getPassword();
+                try {
+                    alternarVisibilidad.setVisible(password.length > 0);
+                } finally {
+                    Arrays.fill(password, '\0');
+                }
+            }
+
+            @Override
+            public void insertUpdate(DocumentEvent evento) {
+                actualizarVisibilidad();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent evento) {
+                actualizarVisibilidad();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent evento) {
+                actualizarVisibilidad();
+            }
+        });
+        campos.add(campoContrasena);
         tarjeta.add(campos, BorderLayout.CENTER);
 
         entrar.setBackground(NAVY);
@@ -120,11 +187,31 @@ public class LoginFrame extends JFrame {
         claveField.addActionListener(evento -> iniciarSesion());
         registrarse.setFocusPainted(false);
         registrarse.addActionListener(evento -> registrarUsuario());
-        JPanel acciones = new JPanel(new GridLayout(2, 1, 0, 8));
+        mensajeAutenticacion.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+        mensajeAutenticacion.setBorder(BorderFactory.createEmptyBorder());
+        JPanel acciones = new JPanel(new GridLayout(2, 1, 0, 6));
         acciones.setOpaque(false);
         acciones.add(entrar);
         acciones.add(registrarse);
-        tarjeta.add(acciones, BorderLayout.SOUTH);
+        mensajeAutenticacionPanel.setOpaque(false);
+        iconoError.setVisible(false);
+        mensajeAutenticacionPanel.add(iconoError, BorderLayout.WEST);
+        mensajeAutenticacionPanel.add(mensajeAutenticacion, BorderLayout.CENTER);
+        mensajeAutenticacionPanel.setPreferredSize(new Dimension(320, 20));
+        mensajeAutenticacionPanel.setMinimumSize(new Dimension(0, 20));
+        mensajeAutenticacionPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 20));
+        mensajeAutenticacion.setEditable(false);
+        mensajeAutenticacion.setFocusable(false);
+        mensajeAutenticacion.setLineWrap(false);
+        mensajeAutenticacion.setWrapStyleWord(false);
+        mensajeAutenticacion.setRows(1);
+        mensajeAutenticacion.setOpaque(false);
+        mensajeAutenticacion.setForeground(ERROR);
+        JPanel pie = new JPanel(new BorderLayout(0, 6));
+        pie.setOpaque(false);
+        pie.add(mensajeAutenticacionPanel, BorderLayout.CENTER);
+        pie.add(acciones, BorderLayout.SOUTH);
+        tarjeta.add(pie, BorderLayout.SOUTH);
         accesoPanel.add(tarjeta, BorderLayout.CENTER);
         contenido.add(accesoPanel);
         getRootPane().setDefaultButton(entrar);
@@ -135,10 +222,65 @@ public class LoginFrame extends JFrame {
     private void estilizarCampo(JTextField campo) {
         campo.setFont(campo.getFont().deriveFont(14f));
         campo.setBackground(new Color(255, 255, 253));
-        campo.setBorder(new RoundedBorder(new Color(204, 207, 199), 14));
+        campo.setBorder(crearBordeCampo(FIELD_BORDER));
+        campo.setPreferredSize(new Dimension(320, 42));
+        campo.setMinimumSize(new Dimension(0, 42));
+        campo.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
+    }
+
+    private Border crearBordeCampo(Color color) {
+        return BorderFactory.createCompoundBorder(
+                new RoundedBorder(color, 14),
+                BorderFactory.createEmptyBorder(6, 12, 6, 12));
+    }
+
+    private void mostrarErrorAutenticacion(String mensaje) {
+        mensajeAutenticacion.setText(acortarMensajeAutenticacion(mensaje));
+        iconoError.setVisible(true);
+        campoContrasena.setBorder(new RoundedBorder(ERROR, 14));
+    }
+
+    private String acortarMensajeAutenticacion(String mensaje) {
+        String prefijoIncorrecta = "Contraseña incorrecta. Te quedan ";
+        if (mensaje.startsWith(prefijoIncorrecta)) {
+            int finRestantes = mensaje.indexOf(' ', prefijoIncorrecta.length());
+            if (finRestantes > prefijoIncorrecta.length()) {
+                String restantes = mensaje.substring(prefijoIncorrecta.length(), finRestantes);
+                if (restantes.matches("\\d+")) {
+                    return "Contraseña incorrecta (" + restantes
+                            + ("1".equals(restantes) ? " intento)" : " intentos)");
+                }
+            }
+        }
+
+        String prefijoBloqueada = "Cuenta bloqueada por seguridad. Intenta nuevamente en ";
+        String sufijoMinutos = " minuto(s).";
+        if (mensaje.startsWith(prefijoBloqueada)) {
+            int finMinutos = mensaje.indexOf(sufijoMinutos, prefijoBloqueada.length());
+            if (finMinutos > prefijoBloqueada.length()) {
+                String minutosRestantes = mensaje.substring(prefijoBloqueada.length(), finMinutos);
+                if (minutosRestantes.matches("\\d+")) {
+                    return "Cuenta bloqueada. Intenta en " + minutosRestantes + " min.";
+                }
+            }
+        }
+        if (mensaje.startsWith("Has superado los 5 intentos permitidos.")) {
+            return "Cuenta bloqueada. Intenta en 15 min.";
+        }
+        if ("Correo o contraseña incorrectos, o la cuenta está inactiva.".equals(mensaje)) {
+            return "Correo o contraseña incorrectos.";
+        }
+        return mensaje;
+    }
+
+    private void limpiarErrorAutenticacion() {
+        mensajeAutenticacion.setText("");
+        iconoError.setVisible(false);
+        campoContrasena.setBorder(new RoundedBorder(FIELD_BORDER, 14));
     }
 
     private void iniciarSesion() {
+        limpiarErrorAutenticacion();
         String correo = usuarioField.getText().trim();
         char[] clave = claveField.getPassword();
         if (correo.isBlank() || clave.length == 0) {
@@ -153,26 +295,29 @@ public class LoginFrame extends JFrame {
         }
 
         entrar.setEnabled(false);
+        registrarse.setEnabled(false);
         usuarioField.setEnabled(false);
         claveField.setEnabled(false);
+        campoContrasena.setEnabled(false);
         entrar.setText("Verificando…");
-        new SwingWorker<Usuario, Void>() {
-            @Override protected Usuario doInBackground() throws Exception {
+        new SwingWorker<UsuarioDao.ResultadoAutenticacion, Void>() {
+            @Override protected UsuarioDao.ResultadoAutenticacion doInBackground() throws Exception {
                 return new UsuarioDao().autenticar(correo, clave);
             }
 
             @Override protected void done() {
                 Arrays.fill(clave, '\0');
                 entrar.setEnabled(true);
+                registrarse.setEnabled(true);
                 usuarioField.setEnabled(true);
                 claveField.setEnabled(true);
+                campoContrasena.setEnabled(true);
                 entrar.setText("Ingresar");
                 try {
-                    Usuario usuarioActivo = get();
+                    UsuarioDao.ResultadoAutenticacion resultado = get();
+                    Usuario usuarioActivo = resultado.getUsuario();
                     if (usuarioActivo == null) {
-                        JOptionPane.showMessageDialog(LoginFrame.this,
-                                "Correo o contraseña incorrectos, o la cuenta está inactiva.",
-                                "Acceso denegado", JOptionPane.WARNING_MESSAGE);
+                        mostrarErrorAutenticacion(resultado.getMensaje());
                         claveField.setText("");
                         claveField.requestFocusInWindow();
                         return;
@@ -185,10 +330,12 @@ public class LoginFrame extends JFrame {
                 } catch (Exception error) {
                     Throwable causa = error instanceof java.util.concurrent.ExecutionException
                             && error.getCause() != null ? error.getCause() : error;
+                    mostrarErrorAutenticacion("No se pudo validar el acceso en la base de datos.");
                     JOptionPane.showMessageDialog(LoginFrame.this,
                             "No se pudo validar el acceso en la base de datos. " + causa.getMessage(),
                             "Error de conexión", JOptionPane.ERROR_MESSAGE);
                     claveField.setText("");
+                    claveField.requestFocusInWindow();
                 }
             }
         }.execute();
@@ -362,7 +509,79 @@ public class LoginFrame extends JFrame {
 
         @Override
         public java.awt.Insets getBorderInsets(java.awt.Component component) {
-            return new java.awt.Insets(10, 12, 10, 12);
+            return new java.awt.Insets(1, 1, 1, 1);
+        }
+    }
+
+    private static class EyeButton extends JButton {
+        private boolean passwordVisible;
+
+        EyeButton() {
+            setPreferredSize(new Dimension(38, 42));
+            setMargin(new Insets(0, 0, 0, 0));
+            setToolTipText("Mostrar contraseña");
+            getAccessibleContext().setAccessibleName("Mostrar contraseña");
+            setFocusPainted(false);
+            setBorderPainted(false);
+            setContentAreaFilled(false);
+            setOpaque(false);
+        }
+
+        void setPasswordVisible(boolean visible) {
+            passwordVisible = visible;
+            setToolTipText(visible ? "Ocultar contraseña" : "Mostrar contraseña");
+            getAccessibleContext().setAccessibleName(getToolTipText());
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            super.paintComponent(graphics);
+            Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setColor(new Color(88, 98, 93));
+            g.setStroke(new BasicStroke(1.7f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+
+            int centerX = getWidth() / 2;
+            int centerY = getHeight() / 2;
+            Path2D ojo = new Path2D.Double();
+            ojo.moveTo(centerX - 9, centerY);
+            ojo.curveTo(centerX - 4, centerY - 7, centerX + 4, centerY - 7, centerX + 9, centerY);
+            ojo.curveTo(centerX + 4, centerY + 7, centerX - 4, centerY + 7, centerX - 9, centerY);
+            g.draw(ojo);
+            g.fillOval(centerX - 2, centerY - 2, 4, 4);
+            if (!passwordVisible) {
+                g.drawLine(centerX - 7, centerY + 7, centerX + 7, centerY - 7);
+            }
+            g.dispose();
+        }
+    }
+
+    private static class ErrorIcon implements Icon {
+        @Override
+        public void paintIcon(java.awt.Component component, Graphics graphics, int x, int y) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setColor(ERROR);
+            g.fillOval(x, y, getIconWidth(), getIconHeight());
+            g.setColor(Color.WHITE);
+            g.setFont(new Font("Segoe UI", Font.BOLD, 11));
+            java.awt.FontMetrics metrics = g.getFontMetrics();
+            String signo = "!";
+            int textX = x + (getIconWidth() - metrics.stringWidth(signo)) / 2;
+            int textY = y + (getIconHeight() - metrics.getHeight()) / 2 + metrics.getAscent();
+            g.drawString(signo, textX, textY);
+            g.dispose();
+        }
+
+        @Override
+        public int getIconWidth() {
+            return 14;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return 14;
         }
     }
 
