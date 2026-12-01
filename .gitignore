@@ -21,6 +21,8 @@ target/
 !.env.example
 /demo/config.properties
 /demo/db/
+/demo/dist/
+/demo/packaging/input/
 
 # Operating system files
 .DS_Store
