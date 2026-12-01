@@ -31,7 +31,23 @@ La actualización de productos usa `public.actualizar_producto`; ejecuta una sol
 La inserción de productos usa `public.insertar_producto`; ejecuta una sola vez `demo/db/migrations/20261123_insertar_producto.sql` en Supabase.
 
 
-Para compilar las fuentes, ejecuta desde `demo`: `mvn compile`. Para generar el JAR, ejecuta `mvn package`. También puedes iniciar `com.inventario_pi.App` desde el IDE.
+### Crear y ejecutar el JAR
+
+Se requiere Java 17 o superior y Maven. Desde la carpeta `demo`, genera el ejecutable con:
+
+```bash
+mvn clean package
+```
+
+El archivo generado es `demo/target/InventarioPI.jar`. Para abrir la aplicación desde la carpeta `demo`, ejecuta:
+
+```bash
+java -jar target/InventarioPI.jar
+```
+
+El JAR incluye las dependencias de PostgreSQL y PDFBox. Para conectarse a Supabase, configura `DB_PASSWORD` o crea `demo/config.properties` como se explica arriba. El archivo de configuración no debe compartirse ni subirse al repositorio.
+
+En Linux, abre `demo/InventarioPI.desktop` con doble clic para iniciar la aplicación con el icono de ancla. El paquete autocontenido está en `demo/dist/InventarioPI/` e incluye su propio runtime de Java. Si el escritorio pregunta si confías en el lanzador, elige **Permitir ejecutar** o **Confiar e iniciar**. Para reconstruirlo después de cambiar el código, ejecuta `demo/build-linux-app.sh`. Este paquete es para Linux; un `.exe` de Windows debe generarse en Windows.
 
 ```mermaid
 classDiagram
