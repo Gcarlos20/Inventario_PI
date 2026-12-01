@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Inventario PI
+Comment=Sistema de inventario
+Exec=/home/carlosev/Escritorio/Invetario_PI/demo/launch-inventariopi.sh
+Path=/home/carlosev/Escritorio/Invetario_PI/demo
+Icon=/home/carlosev/Escritorio/Invetario_PI/demo/packaging/inventario-anchor.png
+Terminal=false
+Categories=Office;
