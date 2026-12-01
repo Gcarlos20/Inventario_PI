@@ -8,6 +8,8 @@ import java.security.SecureRandom;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.Arrays;
 import java.util.Base64;
 import javax.crypto.SecretKeyFactory;
@@ -23,7 +25,26 @@ public class UsuarioDao {
     private static final int ITERACIONES = 210_000;
     private static final int TAMANO_HASH_BITS = 256;
     private static final int TAMANO_SALT_BYTES = 16;
+    private static final int MAX_INTENTOS = 5;
     private static final SecureRandom ALEATORIO = new SecureRandom();
+
+    public static final class ResultadoAutenticacion {
+        private final Usuario usuario;
+        private final String mensaje;
+
+        private ResultadoAutenticacion(Usuario usuario, String mensaje) {
+            this.usuario = usuario;
+            this.mensaje = mensaje;
+        }
+
+        public Usuario getUsuario() {
+            return usuario;
+        }
+
+        public String getMensaje() {
+            return mensaje;
+        }
+    }
 
     /** Registra una cuenta nueva con un rol de operación no administrativo. */
     public void registrar(String nombre, String apellido, String correo, char[] clave) throws SQLException {
@@ -76,39 +97,126 @@ public class UsuarioDao {
     }
 
     /** Autentica por correo, ya que la tabla USUARIO no tiene campo username. */
-    public Usuario autenticar(String correo, char[] clave) throws SQLException {
-        if (correo == null || correo.isBlank() || clave == null || clave.length == 0) return null;
+    public ResultadoAutenticacion autenticar(String correo, char[] clave) throws SQLException {
+        if (correo == null || correo.isBlank() || clave == null || clave.length == 0) {
+            return new ResultadoAutenticacion(null,
+                    "Correo o contraseña incorrectos, o la cuenta está inactiva.");
+        }
         String sql = "SELECT u.\"Id_Usuario\", u.\"Nombre\", u.\"Apellido\", u.\"Correo\", "
-                + "u.\"Contraseña\", u.\"Id_Rol\", r.\"Nombre\" AS \"Nombre_Rol\", "
+                + "u.\"Contraseña\", u.\"Id_Rol\", u.\"intentos_fallidos\", u.\"bloqueado_hasta\", "
+                + "r.\"Nombre\" AS \"Nombre_Rol\", "
                 + "COALESCE(NULLIF(BTRIM(r.\"Descripcion\"), ''), r.\"Nombre\") AS \"Etiqueta_Rol\" "
                 + "FROM public.\"USUARIO\" u JOIN public.\"ROLES\" r ON r.\"Id_Rol\" = u.\"Id_Rol\" "
                 + "WHERE LOWER(BTRIM(u.\"Correo\")) = LOWER(BTRIM(?)) "
                 + "AND UPPER(COALESCE(NULLIF(BTRIM(u.\"Estado\"), ''), 'ACTIVO')) "
                 + "IN ('ACTIVO', 'ACTIVA', 'ACTIVE', 'HABILITADO', 'HABILITADA') "
                 + "AND UPPER(COALESCE(NULLIF(BTRIM(r.\"Estado\"), ''), 'ACTIVO')) "
-                + "IN ('ACTIVO', 'ACTIVA', 'ACTIVE', 'HABILITADO', 'HABILITADA')";
-        try (Connection conexion = ConexionDatabase.conectar();
-             PreparedStatement consulta = conexion.prepareStatement(sql)) {
-            consulta.setString(1, correo.trim());
-            try (ResultSet resultado = consulta.executeQuery()) {
-                if (!resultado.next()) return null;
-                String claveGuardada = resultado.getString("Contraseña");
-                if (!coincideClave(claveGuardada, clave)) return null;
-                if (claveGuardada != null && !claveGuardada.startsWith(FORMATO_HASH)) {
-                    actualizarHash(conexion, resultado.getInt("Id_Usuario"), clave);
+                + "IN ('ACTIVO', 'ACTIVA', 'ACTIVE', 'HABILITADO', 'HABILITADA') "
+                + "FOR UPDATE OF u";
+        try (Connection conexion = ConexionDatabase.conectar()) {
+            conexion.setAutoCommit(false);
+            try {
+                int idUsuario;
+                String nombre;
+                String apellido;
+                String correoUsuario;
+                String claveGuardada;
+                int intentosFallidos;
+                OffsetDateTime bloqueadoHasta;
+                int idRol;
+                String nombreRol;
+                try (PreparedStatement consulta = conexion.prepareStatement(sql)) {
+                    consulta.setString(1, correo.trim());
+                    try (ResultSet resultado = consulta.executeQuery()) {
+                        if (!resultado.next()) {
+                            conexion.commit();
+                            return new ResultadoAutenticacion(null,
+                                    "Correo o contraseña incorrectos, o la cuenta está inactiva.");
+                        }
+                        idUsuario = resultado.getInt("Id_Usuario");
+                        nombre = resultado.getString("Nombre");
+                        apellido = resultado.getString("Apellido");
+                        correoUsuario = resultado.getString("Correo");
+                        claveGuardada = resultado.getString("Contraseña");
+                        intentosFallidos = resultado.getInt("intentos_fallidos");
+                        bloqueadoHasta = resultado.getObject("bloqueado_hasta", OffsetDateTime.class);
+                        idRol = resultado.getInt("Id_Rol");
+                        nombreRol = resultado.getString("Nombre_Rol");
+                    }
                 }
+
+                OffsetDateTime ahora = OffsetDateTime.now();
+                if (bloqueadoHasta != null && bloqueadoHasta.isAfter(ahora)) {
+                    long segundosRestantes = Duration.between(ahora, bloqueadoHasta).getSeconds();
+                    long minutosRestantes = Math.max(1, (segundosRestantes + 59) / 60);
+                    conexion.commit();
+                    return new ResultadoAutenticacion(null,
+                            "Cuenta bloqueada por seguridad. Intenta nuevamente en "
+                                    + minutosRestantes + " minuto(s).");
+                }
+
+                if (!coincideClave(claveGuardada, clave)) {
+                    int baseIntentos = bloqueadoHasta != null && !bloqueadoHasta.isAfter(ahora)
+                            ? 0 : intentosFallidos;
+                    int nuevosIntentos = baseIntentos + 1;
+                    if (nuevosIntentos < MAX_INTENTOS) {
+                        String actualizarIntentos = "UPDATE public.\"USUARIO\" "
+                                + "SET \"intentos_fallidos\" = ? WHERE \"Id_Usuario\" = ?";
+                        try (PreparedStatement actualizacion = conexion.prepareStatement(actualizarIntentos)) {
+                            actualizacion.setInt(1, nuevosIntentos);
+                            actualizacion.setInt(2, idUsuario);
+                            actualizacion.executeUpdate();
+                        }
+                        conexion.commit();
+                        return new ResultadoAutenticacion(null,
+                                "Contraseña incorrecta. Te quedan " + (MAX_INTENTOS - nuevosIntentos)
+                                        + " intento(s) antes del bloqueo.");
+                    }
+
+                    String bloquearCuenta = "UPDATE public.\"USUARIO\" SET \"intentos_fallidos\" = ?, "
+                            + "\"bloqueado_hasta\" = NOW() + INTERVAL '15 minutes' "
+                            + "WHERE \"Id_Usuario\" = ?";
+                    try (PreparedStatement actualizacion = conexion.prepareStatement(bloquearCuenta)) {
+                        actualizacion.setInt(1, MAX_INTENTOS);
+                        actualizacion.setInt(2, idUsuario);
+                        actualizacion.executeUpdate();
+                    }
+                    conexion.commit();
+                    return new ResultadoAutenticacion(null,
+                            "Has superado los 5 intentos permitidos. Cuenta bloqueada durante 15 minutos.");
+                }
+
+                String restablecerIntentos = "UPDATE public.\"USUARIO\" SET "
+                        + "\"intentos_fallidos\" = 0, \"bloqueado_hasta\" = NULL "
+                        + "WHERE \"Id_Usuario\" = ?";
+                try (PreparedStatement actualizacion = conexion.prepareStatement(restablecerIntentos)) {
+                    actualizacion.setInt(1, idUsuario);
+                    actualizacion.executeUpdate();
+                }
+                if (claveGuardada != null && !claveGuardada.startsWith(FORMATO_HASH)) {
+                    actualizarHash(conexion, idUsuario, clave);
+                }
+
                 Usuario usuario = new Usuario();
-                usuario.setIdUsuario(resultado.getInt("Id_Usuario"));
-                usuario.setNombre(resultado.getString("Nombre"));
-                usuario.setApellido(resultado.getString("Apellido"));
-                usuario.setCorreo(resultado.getString("Correo"));
-                usuario.setUsername(resultado.getString("Correo"));
+                usuario.setIdUsuario(idUsuario);
+                usuario.setNombre(nombre);
+                usuario.setApellido(apellido);
+                usuario.setCorreo(correoUsuario);
+                usuario.setUsername(correoUsuario);
                 Rol rol = new Rol();
-                rol.setIdRol(resultado.getInt("Id_Rol"));
+                rol.setIdRol(idRol);
                 // Las reglas de acceso se comparan con el nombre canónico del rol.
-                rol.setNombre(resultado.getString("Nombre_Rol"));
+                rol.setNombre(nombreRol);
                 usuario.setRol(rol);
-                return usuario;
+                conexion.commit();
+                return new ResultadoAutenticacion(usuario, null);
+            } catch (SQLException | RuntimeException error) {
+                try {
+                    conexion.rollback();
+                } catch (SQLException errorRollback) {
+                    error.addSuppressed(errorRollback);
+                }
+                throw error;
             }
         }
     }
